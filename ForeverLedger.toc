@@ -2,7 +2,7 @@
 ## Title: Forever Ledger
 ## Notes: Next moves, checklist, spells, talents, gear, gold, dungeons and quests for WoW: Forever, plus an emote board and forgotten tongues.
 ## Author: Forever Ledger
-## Version: 2.8.5
+## Version: 2.8.6
 ## SavedVariables: ForeverLedgerDB
 ## OptionalDeps: ForeverDungeonJournal
 ## X-License: GPL-3.0

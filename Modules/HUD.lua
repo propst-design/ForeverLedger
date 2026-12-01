@@ -248,6 +248,7 @@ local function store()
   if not c.ufResourceMode then c.ufResourceMode = "curmax" end
   if c.ufNumStyle ~= "short" and c.ufNumStyle ~= "exact" then c.ufNumStyle = "exact" end
   if c.ufPortrait ~= "off" and c.ufPortrait ~= "2d" and c.ufPortrait ~= "3d" then c.ufPortrait = "off" end
+  if c.showToT == nil then c.showToT = true end
   return c
 end
 
@@ -1157,9 +1158,12 @@ local function isBlizzToTEnabled()
   return false
 end
 
-local function setBlizzToTEnabled(enable)
+local totOrigCVar = nil
+
+local function setBlizzToTEnabled(enable, silent)
   if inCombat() then
-    say("Leave combat before toggling Target-of-Target.")
+    pendingCombatApply = true
+    if not silent then say("Leave combat before toggling Target-of-Target.") end
     return false
   end
   local val = enable and "1" or "0"
@@ -1182,6 +1186,27 @@ local function setBlizzToTEnabled(enable)
   end
   if updateUnitOverlay then updateUnitOverlay("targettarget") end
   return true
+end
+
+local function syncToTCVar()
+  local c = store()
+  local wantHUD = c.enabled and c.unitFrames
+  if wantHUD then
+    local wantToT = c.showToT ~= false
+    local cur = isBlizzToTEnabled()
+    if cur ~= wantToT then
+      if totOrigCVar == nil then totOrigCVar = cur end
+      setBlizzToTEnabled(wantToT, true)
+    end
+  elseif totOrigCVar ~= nil then
+    if inCombat() then
+      pendingCombatApply = true
+    else
+      local restore = totOrigCVar
+      totOrigCVar = nil
+      setBlizzToTEnabled(restore, true)
+    end
+  end
 end
 
 local function formatExactNum(n)
@@ -1988,10 +2013,9 @@ setToTUnlocked = function(unlock)
   local f = ensureToTMover()
   if not f then return end
   if totUnlocked then
-    if not isBlizzToTEnabled() and not inCombat() then
-      if setBlizzToTEnabled(true) then
-        say("Enabled WoW's Target-of-Target setting so the frame appears when your target has a target.")
-      end
+    if not store().showToT or not isBlizzToTEnabled() then
+      store().showToT = true
+      syncToTCVar()
     end
     positionToTMover(f)
     safe(f.EnableMouse, f, true)
@@ -2033,6 +2057,7 @@ local function applyUnitFrames()
       end
     end
   end
+  syncToTCVar()
   applyToTPosition()
   syncTargetAuras(want)
 end
@@ -2351,6 +2376,7 @@ evFrame:SetScript("OnEvent", function(_, ev, arg1)
     if pendingCombatApply then
       pendingCombatApply = false
       reapplyAllPanels()
+      syncToTCVar()
       applyToTPosition()
     end
   elseif ev == "PLAYER_TARGET_CHANGED" then
@@ -2710,10 +2736,10 @@ local function render(frame)
     ui:Buttons(fmtBtns, 2)
 
     ui:Check({
-      checked = isBlizzToTEnabled(),
+      checked = c.showToT,
       label = "   Show Target-of-Target frame",
-      right = "WoW Combat setting",
-      onClick = function(v) setBlizzToTEnabled(v); refresh() end,
+      right = "syncs WoW Combat setting",
+      onClick = function(v) c.showToT = v; syncToTCVar(); refresh() end,
     })
     ui:Buttons({
       { text = totUnlocked and "Lock Target-of-Target" or "Move Target-of-Target",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.6
+
+- **HUD Target-of-Target** (`Modules/HUD.lua`): Automatically enables WoW's `showTargetOfTarget` CVar by default whenever Obsidian Unit Frames are active (with a **Show Target-of-Target frame** toggle in `/hud`), and cleanly restores the original CVar value when HUD/Unit Frames are turned off.
+
 ## 2.8.5
 
 - Fixed **HUD Target-of-Target** (`Modules/HUD.lua`):
