@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.0
+
+- **HUD Player Mana Cost Shadow** (`Modules/HUD.lua`): Added a secret-value-safe deducted mana shadow (reverse-fill overlay + crisp cut line) on the Obsidian & Gold Player unit frame showing the mana cost of the spell you are currently casting, with mana numbers kept readable on top and clean handling of mid-cast regen, max-mana changes, free procs, channels, shapeshifts, and portrait resizes.
+
 ## 2.8.7
 
 - **HUD Target Cast Bar** (`Modules/HUD.lua`): Kept Blizzard's untainted target cast bar (`TargetFrame.spellbar` / `TargetFrameSpellBar`) visible through `TargetFrame`'s `alpha = 0` via `SetIgnoreParentAlpha(true)` (restored cleanly when HUD/Unit Frames are disabled).

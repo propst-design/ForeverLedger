@@ -1130,6 +1130,122 @@ local UNIT_SPECS = {
 local unitOverlays = {} -- [unit] = overlayFrame
 local unitFramesActive = false
 local updateUnitOverlay
+local playerCostState = { active = false, castGUID = nil, spellID = nil, cost = 0, powerType = nil }
+
+local function getSpellPowerCostForType(spellID, pType)
+  if spellID == nil or not readable(spellID) then return 0 end
+  local costs = nil
+  if C_Spell and C_Spell.GetSpellPowerCost then
+    costs = safe(C_Spell.GetSpellPowerCost, spellID)
+  elseif GetSpellPowerCost then
+    costs = safe(GetSpellPowerCost, spellID)
+  end
+  if type(costs) ~= "table" then return 0 end
+  for i = 1, #costs do
+    local entry = costs[i]
+    if type(entry) == "table" and entry.type == pType then
+      local req = entry.requiredAuraID
+      if req == nil or req == 0 or entry.hasRequiredAura then
+        local c = entry.cost
+        if c ~= nil then
+          if readable(c) then
+            if type(c) == "number" and c > 0 then return c end
+          else
+            return c
+          end
+        end
+      end
+    end
+  end
+  return 0
+end
+
+local function syncPlayerCostBarWidth(ov)
+  if not ov or not ov.pwBar or not ov.pwCostBar then return end
+  local w = ov.pwBar.GetWidth and safe(ov.pwBar.GetWidth, ov.pwBar)
+  if type(w) ~= "number" or not readable(w) or w <= 0 then
+    local spec = ov.spec
+    local totalW = spec and spec.w or 216
+    local mode = store().ufPortrait or "off"
+    if spec and spec.portraitSize and spec.portraitSize > 0 and (mode == "2d" or mode == "3d") then
+      totalW = spec.w + spec.portraitSize - 4
+    end
+    w = totalW - (ov.contentLeft or 3) - (ov.contentRight or 3)
+  end
+  if w > 0 then
+    safe(ov.pwCostBar.SetWidth, ov.pwCostBar, w)
+  end
+end
+
+local function hidePlayerPowerCost()
+  playerCostState.active = false
+  playerCostState.castGUID = nil
+  playerCostState.spellID = nil
+  playerCostState.cost = 0
+  playerCostState.powerType = nil
+  local ov = unitOverlays.player
+  if ov and ov.pwCostBar and ov.pwCostBar.Hide then
+    safe(ov.pwCostBar.Hide, ov.pwCostBar)
+  end
+end
+
+local function refreshPlayerPowerCost(ov, pType, pwMax)
+  ov = ov or unitOverlays.player
+  if not ov or not ov.pwCostBar then return end
+  if not (unitFramesActive and playerCostState.active) then
+    if ov.pwCostBar.Hide then safe(ov.pwCostBar.Hide, ov.pwCostBar) end
+    return
+  end
+  if pType == nil then
+    pType = UnitPowerType and safe(UnitPowerType, "player")
+    if not readable(pType) or type(pType) ~= "number" then pType = 0 end
+  end
+  local cost = getSpellPowerCostForType(playerCostState.spellID, pType)
+  playerCostState.cost = cost
+  playerCostState.powerType = pType
+  local hasCost = (cost ~= nil) and (not readable(cost) or (type(cost) == "number" and cost > 0))
+  if not hasCost then
+    if ov.pwCostBar.Hide then safe(ov.pwCostBar.Hide, ov.pwCostBar) end
+    return
+  end
+  if pwMax == nil then
+    pwMax = UnitPowerMax and safe(UnitPowerMax, "player", pType)
+  end
+  if pwMax == nil then
+    if ov.pwCostBar.Hide then safe(ov.pwCostBar.Hide, ov.pwCostBar) end
+    return
+  end
+  syncPlayerCostBarWidth(ov)
+  safe(ov.pwCostBar.SetMinMaxValues, ov.pwCostBar, 0, pwMax)
+  safe(ov.pwCostBar.SetValue, ov.pwCostBar, cost)
+  if ov.pwCostBar.Show then safe(ov.pwCostBar.Show, ov.pwCostBar) end
+end
+
+local function startPlayerPowerCost(castGUID, spellID)
+  if not unitFramesActive then hidePlayerPowerCost(); return end
+  if spellID == nil and UnitCastingInfo then
+    local name, _, _, _, _, _, cID, _, sID = safe(UnitCastingInfo, "player")
+    if not name then hidePlayerPowerCost(); return end
+    if castGUID == nil then castGUID = cID end
+    spellID = sID
+  end
+  if spellID == nil or not readable(spellID) then
+    hidePlayerPowerCost()
+    return
+  end
+  playerCostState.active = true
+  playerCostState.castGUID = castGUID
+  playerCostState.spellID = spellID
+  refreshPlayerPowerCost(unitOverlays.player)
+end
+
+local function stopPlayerPowerCost(castGUID)
+  if not playerCostState.active then return end
+  if castGUID ~= nil and playerCostState.castGUID ~= nil and readable(castGUID, playerCostState.castGUID) and castGUID ~= playerCostState.castGUID then
+    return
+  end
+  hidePlayerPowerCost()
+end
 
 local function getToTFrame()
   local f = _G.TargetFrameToT
@@ -1418,6 +1534,7 @@ local function layoutUnitOverlay(ov)
     safe(ov.nameText.SetPoint, ov.nameText, "TOPLEFT", ov, "TOPLEFT", contentLeft + (showIcon and 16 or 2), -3)
     safe(ov.nameText.SetPoint, ov.nameText, "TOPRIGHT", ov, "TOPRIGHT", -(contentRight + (spec.compact and 2 or 31)), -3)
   end
+  syncPlayerCostBarWidth(ov)
 end
 
 updateUnitPortrait = function(unit)
@@ -1561,8 +1678,49 @@ local function ensureUnitOverlay(spec)
     local pwBg = pw:CreateTexture(nil, "BACKGROUND")
     safe(pwBg.SetAllPoints, pwBg, pw)
     safe(pwBg.SetColorTexture, pwBg, 0.03, 0.04, 0.06, 0.92)
+    local pwTextParent = pw
+    if spec.unit == "player" then
+      if pw.SetClipsChildren then safe(pw.SetClipsChildren, pw, true) end
+      local costBar = CreateFrame("StatusBar", nil, pw)
+      safe(costBar.SetStatusBarTexture, costBar, "Interface\\Buttons\\WHITE8X8")
+      safe(costBar.SetStatusBarColor, costBar, 0.02, 0.04, 0.10, 0.62)
+      if costBar.SetReverseFill then safe(costBar.SetReverseFill, costBar, true) end
+      if costBar.EnableMouse then safe(costBar.EnableMouse, costBar, false) end
+      local pwFill = pw.GetStatusBarTexture and safe(pw.GetStatusBarTexture, pw)
+      local anchorTarget = (type(pwFill) == "table") and pwFill or pw
+      safe(costBar.SetPoint, costBar, "TOPRIGHT", anchorTarget, "TOPRIGHT", 0, 0)
+      safe(costBar.SetPoint, costBar, "BOTTOMRIGHT", anchorTarget, "BOTTOMRIGHT", 0, 0)
+      safe(costBar.SetWidth, costBar, spec.w - 6)
+      local costFill = costBar.GetStatusBarTexture and safe(costBar.GetStatusBarTexture, costBar)
+      if type(costFill) == "table" then
+        local edge = costBar:CreateTexture(nil, "OVERLAY")
+        safe(edge.SetWidth, edge, 1)
+        safe(edge.SetPoint, edge, "TOPLEFT", costFill, "TOPLEFT", 0, 0)
+        safe(edge.SetPoint, edge, "BOTTOMLEFT", costFill, "BOTTOMLEFT", 0, 0)
+        safe(edge.SetColorTexture, edge, 0.72, 0.88, 1.0, 0.75)
+        ov.pwCostEdge = edge
+      end
+      safe(costBar.Hide, costBar)
+      ov.pwCostBar = costBar
+
+      local textLayer = CreateFrame("Frame", nil, pw)
+      safe(textLayer.SetAllPoints, textLayer, pw)
+      if textLayer.EnableMouse then safe(textLayer.EnableMouse, textLayer, false) end
+      local baseLvl = (costBar.GetFrameLevel and safe(costBar.GetFrameLevel, costBar)) or 1
+      if type(baseLvl) == "number" and textLayer.SetFrameLevel then
+        safe(textLayer.SetFrameLevel, textLayer, baseLvl + 2)
+      end
+      ov.pwTextLayer = textLayer
+      pwTextParent = textLayer
+
+      if pw.HookScript then
+        safe(pw.HookScript, pw, "OnSizeChanged", function() syncPlayerCostBarWidth(ov) end)
+      elseif pw.SetScript then
+        safe(pw.SetScript, pw, "OnSizeChanged", function() syncPlayerCostBarWidth(ov) end)
+      end
+    end
     if not spec.compact then
-      local pwFS = pw:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      local pwFS = pwTextParent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       safe(pwFS.SetPoint, pwFS, "RIGHT", pw, "RIGHT", -4, 0)
       if pwFS.SetJustifyH then safe(pwFS.SetJustifyH, pwFS, "RIGHT") end
       ov.pwText = pwFS
@@ -1702,6 +1860,7 @@ updateUnitOverlay = function(unit)
     if pwMax ~= nil then safe(ov.pwBar.SetMinMaxValues, ov.pwBar, 0, pwMax) end
     if pw ~= nil then safe(ov.pwBar.SetValue, ov.pwBar, pw) end
     if ov.pwText then setUnitBarText(ov.pwText, pw, pwMax, pwPct, false, c.ufResourceMode, c.ufNumStyle) end
+    if unit == "player" then refreshPlayerPowerCost(ov, pType, pwMax) end
   end
 
   -- Out-of-combat fade for player & pet when full HP and no target
@@ -2082,6 +2241,15 @@ local function applyUnitFrames()
   applyToTPosition()
   syncTargetAuras(want)
   syncTargetSpellBar(want)
+  if want then
+    if UnitCastingInfo and safe(UnitCastingInfo, "player") then
+      startPlayerPowerCost(nil, nil)
+    else
+      hidePlayerPowerCost()
+    end
+  else
+    hidePlayerPowerCost()
+  end
 end
 
 ------------------------------------------------------------------------------
@@ -2378,7 +2546,7 @@ evFrame:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
 evFrame:RegisterEvent("UNIT_SPELLCAST_CHANNEL_UPDATE")
 evFrame:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP")
 
-evFrame:SetScript("OnEvent", function(_, ev, arg1)
+evFrame:SetScript("OnEvent", function(_, ev, arg1, arg2, arg3)
   if ev == "PLAYER_LOGIN" then
     applyAll()
   elseif ev == "PLAYER_ENTERING_WORLD" then
@@ -2436,10 +2604,21 @@ evFrame:SetScript("OnEvent", function(_, ev, arg1)
       updateUnitOverlay("targettarget")
     end
   elseif ev == "UNIT_SPELLCAST_START" or ev == "UNIT_SPELLCAST_DELAYED" then
-    if arg1 == "player" then updateCastBar(false) end
+    if arg1 == "player" then
+      updateCastBar(false)
+      startPlayerPowerCost(arg2, arg3)
+    end
   elseif ev == "UNIT_SPELLCAST_CHANNEL_START" or ev == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
-    if arg1 == "player" then updateCastBar(true) end
-  elseif ev == "UNIT_SPELLCAST_STOP" or ev == "UNIT_SPELLCAST_FAILED" or ev == "UNIT_SPELLCAST_INTERRUPTED" or ev == "UNIT_SPELLCAST_CHANNEL_STOP" then
+    if arg1 == "player" then
+      updateCastBar(true)
+      hidePlayerPowerCost()
+    end
+  elseif ev == "UNIT_SPELLCAST_STOP" or ev == "UNIT_SPELLCAST_FAILED" or ev == "UNIT_SPELLCAST_INTERRUPTED" then
+    if arg1 == "player" then
+      stopCastBar()
+      stopPlayerPowerCost(arg2)
+    end
+  elseif ev == "UNIT_SPELLCAST_CHANNEL_STOP" then
     if arg1 == "player" then stopCastBar() end
   else
     updateInfoBar()
