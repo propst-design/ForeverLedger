@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.7
+
+- **HUD Target Cast Bar** (`Modules/HUD.lua`): Kept Blizzard's untainted target cast bar (`TargetFrame.spellbar` / `TargetFrameSpellBar`) visible through `TargetFrame`'s `alpha = 0` via `SetIgnoreParentAlpha(true)` (restored cleanly when HUD/Unit Frames are disabled).
+- **Nameplate Duplicate Cast Bar Fix** (`Modules/Nameplates.lua`): Clamped Blizzard's nameplate cast bar (`UnitFrame.castBar` / `UnitFrame.CastBar`) to `alpha = 0` with `SetIgnoreParentAlpha(false)` and `Show`/`SetAlpha` hooks while the Obsidian nameplate overlay is active (restored cleanly when disabled), eliminating the duplicate cast bar under enemy nameplates.
+
 ## 2.8.6
 
 - **HUD Target-of-Target** (`Modules/HUD.lua`): Automatically enables WoW's `showTargetOfTarget` CVar by default whenever Obsidian Unit Frames are active (with a **Show Target-of-Target frame** toggle in `/hud`), and cleanly restores the original CVar value when HUD/Unit Frames are turned off.

@@ -1732,11 +1732,32 @@ local function updateAllUnitOverlays()
 end
 
 local targetAurasHooked = false
+local targetSpellBarHooked = false
 local aligningTargetAuras = false
 
 local function setIgnoreAlpha(f, ignore)
   if type(f) == "table" and f.SetIgnoreParentAlpha then
     safe(f.SetIgnoreParentAlpha, f, ignore)
+  end
+end
+
+local function getTargetSpellBar()
+  local tf = _G.TargetFrame
+  if type(tf) == "table" and type(tf.spellbar) == "table" then return tf.spellbar end
+  local sb = _G.TargetFrameSpellBar
+  if type(sb) == "table" then return sb end
+  return nil
+end
+
+local function syncTargetSpellBar(want)
+  local sb = getTargetSpellBar()
+  if not sb then return end
+  setIgnoreAlpha(sb, want)
+  if not targetSpellBarHooked and sb.HookScript then
+    targetSpellBarHooked = true
+    safe(sb.HookScript, sb, "OnShow", function(self)
+      if unitFramesActive then setIgnoreAlpha(self, true) end
+    end)
   end
 end
 
@@ -2060,6 +2081,7 @@ local function applyUnitFrames()
   syncToTCVar()
   applyToTPosition()
   syncTargetAuras(want)
+  syncTargetSpellBar(want)
 end
 
 ------------------------------------------------------------------------------
@@ -2388,6 +2410,7 @@ evFrame:SetScript("OnEvent", function(_, ev, arg1)
       updateUnitOverlay("targettarget")
       updateUnitPortrait("target")
       syncTargetAuras(true)
+      syncTargetSpellBar(true)
     end
   elseif ev == "UNIT_PORTRAIT_UPDATE" or ev == "UNIT_MODEL_CHANGED" or ev == "UNIT_CONNECTION" then
     if unitFramesActive and unitOverlays[arg1] then

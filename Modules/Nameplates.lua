@@ -429,6 +429,24 @@ local function applyFont(fs, size)
   safe(fs.SetFont, fs, font, size, "OUTLINE")
 end
 
+local function getBlizzCastBars(uf)
+  if type(uf) ~= "table" then return nil end
+  local a, b = uf.castBar, uf.CastBar
+  if type(a) == "table" and type(b) == "table" and a ~= b then return { a, b } end
+  if type(a) == "table" then return { a } end
+  if type(b) == "table" then return { b } end
+  return nil
+end
+
+local function clampBlizzCastBar(cb, plate, force)
+  if cb.__flClampingAlpha then return end
+  if not force and not (plate and plate.__flPlate and plate.__flPlate:IsShown()) then return end
+  cb.__flClampingAlpha = true
+  if cb.SetIgnoreParentAlpha then safe(cb.SetIgnoreParentAlpha, cb, false) end
+  if cb.SetAlpha then safe(cb.SetAlpha, cb, 0) end
+  cb.__flClampingAlpha = false
+end
+
 local function hideBlizzUnitFrame(plate)
   local uf = plate and plate.UnitFrame
   if not uf then return end
@@ -442,6 +460,31 @@ local function hideBlizzUnitFrame(plate)
       end
     end)
   end
+  local cbs = getBlizzCastBars(uf)
+  if cbs then
+    for i = 1, #cbs do
+      local cb = cbs[i]
+      clampBlizzCastBar(cb, plate, true)
+      if not cb.__flCastHooked and hooksecurefunc then
+        cb.__flCastHooked = true
+        if cb.Show then
+          safe(hooksecurefunc, cb, "Show", function(self)
+            local p = self:GetParent() and self:GetParent():GetParent()
+            clampBlizzCastBar(self, p)
+          end)
+        end
+        if cb.SetAlpha then
+          safe(hooksecurefunc, cb, "SetAlpha", function(self, a)
+            if self.__flClampingAlpha then return end
+            if type(a) == "number" and a > 0 then
+              local p = self:GetParent() and self:GetParent():GetParent()
+              clampBlizzCastBar(self, p)
+            end
+          end)
+        end
+      end
+    end
+  end
 end
 
 local function getNativeAurasFrame(plate)
@@ -454,6 +497,15 @@ end
 local function restoreBlizzUnitFrame(plate)
   local uf = plate and plate.UnitFrame
   if uf and uf.SetAlpha then safe(uf.SetAlpha, uf, 1) end
+  local cbs = getBlizzCastBars(uf)
+  if cbs then
+    for i = 1, #cbs do
+      local cb = cbs[i]
+      cb.__flClampingAlpha = true
+      if cb.SetAlpha then safe(cb.SetAlpha, cb, 1) end
+      cb.__flClampingAlpha = false
+    end
+  end
   local af = getNativeAurasFrame(plate)
   if af then
     if af.SetIgnoreParentAlpha then safe(af.SetIgnoreParentAlpha, af, false) end
