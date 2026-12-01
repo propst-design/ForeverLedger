@@ -1,0 +1,27 @@
+# Changelog
+
+## 2.8.4
+
+- Added **HUD** module (`/hud`): Obsidian & Gold unit frame overlays (Off/2D/3D portraits, movable Target-of-Target), slim cast bar, Info Bar, smart-fade action bars, square Minimap, tooltips, and movable/scalable native panels (`clean`, `minimalist`, `panels` presets).
+- Added **Combat Nameplates** module: Obsidian & Gold nameplates with threat, cast bars, debuffs, and PvP badges.
+- Added **Immersive Camera** module: free-look, dynamic pitch, over-the-shoulder offset, and combat/NPC focus.
+- Added BiS gear recommendations on the Gear tab.
+- Secret-value safety and zero-taint combat handling for WoW: Forever 1.60.1 (`Interface: 16001`).
+
+## 2.8.1
+
+- Session tab: kills per hour, XP per kill, kills to level, deaths, rested bonus XP, items looted by quality with vendor value, coin looted, skill-ups, last 7 days totals and your best session.
+- Pet training on the Spells tab: warlock grimoires for each demon (read from the demon trainer's shop) and hunter pet trainer abilities, checked against what your pet knows. Next moves tells you when there's one to buy.
+- Settings and other tabs keep their scroll position when you click something.
+- Trainer scan accepts class trainers whose headings aren't your talent tree names, and `/ledger trainer` shows what it saw.
+
+## 2.8.0: first public release
+
+- Ledger window with Next moves, Session, Checklist, Quests, Spells, Talents, Gear, Professions, Gold, Dungeons, Characters and Endgame tabs, covering all 9 classes.
+- The spell list and exact trainer costs are read from your class trainer the first time you open it.
+- Loot lists appear when Forever Dungeon Journal is installed.
+- Minimap button bag.
+- Emotes board: 60 emotes on buttons, plus right-click favorites.
+- Forgotten tongues: six made-up languages (Demonic, Draconic, Titan, Kalimag, Shath'Yar, Nerubian) with language tags, same-length words and shared translations.
+- Antics: random emotes (off by default).
+- License: GNU GPL v3.

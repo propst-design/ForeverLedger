@@ -1,0 +1,64 @@
+# Forever Ledger
+
+Your leveling companion for **World of Warcraft: Forever**. One window (minimap button or `/ledger`) tells you what to do next and keeps track of everything else.
+
+## What's inside
+
+- **Next moves**: a short to-do list built from your character, covering spells to train, talent points, repairs, quests ready to turn in and gear upgrades in your bags.
+- **Session**: XP and gold per hour, time to level, and rested XP.
+- **Checklist**: milestones from level 1 to 60.
+- **Quests**: your log grouped by zone and color, plus quests to drop or save for a group.
+- **Spells and talents**: what to train now and what comes next, with exact Forever trainer costs, plus leveling talent picks for each spec. The spell list fills in the first time you open your class trainer.
+- **Gear**: durability, empty slots and upgrades waiting in your bags.
+- **Professions**: next rank, and how far to go.
+- **Gold**: a mount and training savings goal, plus what your bags are worth.
+- **Dungeons**: which Forever dungeons fit your level, quests to grab first, lockouts and an LFG line. With the Forever Dungeon Journal addon installed, it also shows loot for your class.
+- **Characters**: all your characters and their gold at a glance.
+- **Endgame**: raid unlock countdown, attunements and reputations.
+- **HUD** (`/hud`): movable and scalable native panels, top Info Bar, smart-fade action bars, square Minimap, Obsidian & Gold tooltips, unit frame overlays (with Off/2D/3D portraits and movable Target-of-Target), and a slim cast bar.
+- **Combat Nameplates**: Obsidian & Gold nameplate overlays with threat coloring, cast bars, debuffs, and PvP badges.
+- **Immersive Camera**: optional free-look, dynamic pitch, over-the-shoulder offset, and combat/NPC focus.
+- **Button bag**: gathers the minimap buttons from your other addons into one tidy button.
+
+## Installation
+
+1. Download the latest `ForeverLedger-*.zip` from [Releases](https://github.com/propst-design/ForeverLedger/releases) (or clone this repo) and place the `ForeverLedger` folder into your WoW `Interface/AddOns/` directory:
+   ```text
+   Interface/AddOns/ForeverLedger/
+   ├── ForeverLedger.toc
+   ├── ForeverLedger.lua
+   ├── Libs/
+   └── Modules/
+   ```
+2. Restart World of Warcraft: Forever and enable **Forever Ledger** in the AddOns menu.
+
+## Just for fun
+
+- **Emotes board** (`/emotes`): 60 emotes on buttons, so one click does the emote. Right-click a button to pin it to Favorites.
+- **Forgotten tongues** (`/tongue <words>`): speak Demonic, Draconic, Titan, Kalimag, Shath'Yar or Nerubian. Each word always turns into the same made-up word of the same length, with a `[Draconic]` tag, so it reads like one of the game's real languages. Friends who have Forever Ledger see the translation under your line. Each class starts with a fitting tongue; change it with `/tongue lang`.
+- **Antics** (`/ledger antics on`): your character sneezes, burps or yawns at random times. Off until you turn it on.
+
+Nothing here plays for you. Emotes and tongue lines only happen when you click or press Enter yourself.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/ledger` | Open or close the ledger |
+| `/ledger settings` | Settings |
+| `/emotes` | Emotes board |
+| `/tongue <words>` | Speak a forgotten tongue (`/tongue 6 <words>` for channel 6, `/tongue titan <words>` for a one-off) |
+| `/tongue lang [name]` | List the tongues or switch to one |
+| `/ledger antics` | Random emotes (`on`, `off`, `every 10-30`, `list`) |
+| `/ledger bag` | The button bag |
+| `/ledger minimap` | Show or hide the minimap button |
+| `/hud` | Open HUD settings (`on`, `off`, `clean`, `minimalist`, `panels`, `scale <65-115>`, `castbar`, `tot`, `reset`) |
+
+## License and credits
+
+Forever Ledger is free software under the **GNU GPL v3** (see LICENSE.txt).
+
+- Dungeon quest IDs come from the QuestieDB Forever database (GPLv3, by the Questie team).
+- Loot lists are read live from **Forever Dungeon Journal** by Exehn when you have it installed. None of its data is included.
+- The spell list and costs come from your own class trainer window. No spell data is included.
+- Libraries: LibStub, CallbackHandler-1.0, LibDataBroker-1.1 and LibDBIcon-1.0, each under its own license (see the Libs folder).

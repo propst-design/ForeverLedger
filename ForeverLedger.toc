@@ -1,0 +1,41 @@
+## Interface: 16001
+## Title: Forever Ledger
+## Notes: Next moves, checklist, spells, talents, gear, gold, dungeons and quests for WoW: Forever, plus an emote board and forgotten tongues.
+## Author: Forever Ledger
+## Version: 2.8.4
+## SavedVariables: ForeverLedgerDB
+## OptionalDeps: ForeverDungeonJournal
+## X-License: GPL-3.0
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## AddonCompartmentFunc: ForeverLedger_OnCompartmentClick
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+
+ForeverLedger.lua
+UI.lua
+TalentData.lua
+ForeverData.lua
+BiSData.lua
+Ledger.lua
+Bag.lua
+Antics.lua
+
+# Feature modules (each registers its own tab; see MODULES.md)
+Modules\Session.lua
+Modules\Gold.lua
+Modules\Quests.lua
+Modules\Dungeons.lua
+Modules\Talents.lua
+Modules\Gear.lua
+Modules\Professions.lua
+Modules\Emotes.lua
+Modules\Characters.lua
+Modules\Endgame.lua
+Modules\Camera.lua
+Modules\Nameplates.lua
+Modules\HUD.lua
+
+Modules\Settings.lua
