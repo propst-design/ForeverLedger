@@ -1,0 +1,71 @@
+name: Auto Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**.lua"
+      - "ForeverLedger.toc"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release version
+        id: ver
+        run: |
+          TOC_VER=$(grep -E '^## Version:' ForeverLedger.toc | head -n1 | sed -E 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          TAG="v${TOC_VER}"
+
+          if [ -z "$TOC_VER" ] || git rev-parse "$TAG" >/dev/null 2>&1; then
+            LATEST=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n1)
+            if [ -z "$LATEST" ]; then
+              TAG="v1.0.0"
+            else
+              IFS='.' read -r MAJ MIN PAT <<< "${LATEST#v}"
+              PAT=$((PAT + 1))
+              TAG="v${MAJ}.${MIN}.${PAT}"
+            fi
+          fi
+
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Releasing ${TAG}"
+
+      - name: Package addon zip
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          VER="${{ steps.ver.outputs.version }}"
+          STAGE="build/ForeverLedger"
+          mkdir -p "$STAGE"
+
+          cp ForeverLedger.toc *.lua README.md CHANGELOG.md LICENSE.txt "$STAGE/"
+          cp -r Libs Modules "$STAGE/"
+
+          # Ensure packaged TOC matches the release version
+          sed -i -E "s/^## Version:.*/## Version: ${VER}/" "$STAGE/ForeverLedger.toc"
+
+          (cd build && zip -r "../ForeverLedger-${TAG}.zip" ForeverLedger)
+          unzip -l "ForeverLedger-${TAG}.zip"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          ZIP="ForeverLedger-${TAG}.zip"
+          gh release create "$TAG" "$ZIP" \
+            --title "Forever Ledger ${TAG}" \
+            --generate-notes \
+            --latest
