@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.8.5
+
+- Fixed **HUD Target-of-Target** (`Modules/HUD.lua`):
+  - Added a **Show Target-of-Target frame** toggle in `/hud` (syncs with WoW's `showTargetOfTarget` CVar out of combat) and auto-enables it when unlocking `/hud tot` so the frame actually appears.
+  - Resolved `TargetFrame.totFrame` fallback alongside `TargetFrameToT`, refreshed the overlay on `OnShow`, and added a lightweight visible-only `OnUpdate` poll so Target-of-Target health and target switches stay live.
+  - Guarded `UnitExists` / `UnitIsUnit` against secret booleans in combat on both the Target-of-Target overlay and unit tooltips.
+
 ## 2.8.4
 
 - Added **HUD** module (`/hud`): Obsidian & Gold unit frame overlays (Off/2D/3D portraits, movable Target-of-Target), slim cast bar, Info Bar, smart-fade action bars, square Minimap, tooltips, and movable/scalable native panels (`clean`, `minimalist`, `panels` presets).

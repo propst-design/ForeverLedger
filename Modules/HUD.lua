@@ -1024,11 +1024,12 @@ local function enhanceUnitTooltip(tt)
 
   -- Target of target
   local targetUnit = unit .. "target"
-  if UnitExists and safe(UnitExists, targetUnit) and UnitName then
+  local tExists = UnitExists and safe(UnitExists, targetUnit)
+  if tExists and readable(tExists) and UnitName then
     local tName = safe(UnitName, targetUnit)
     if tName and readable(tName) and tName ~= "" and tt.AddDoubleLine then
       local isYou = UnitIsUnit and safe(UnitIsUnit, targetUnit, "player")
-      if isYou then
+      if readable(isYou) and isYou then
         safe(tt.AddDoubleLine, tt, "Targeting", ">> YOU <<", 0.60, 0.63, 0.68, 0.94, 0.44, 0.40)
       else
         safe(tt.AddDoubleLine, tt, "Targeting", tName, 0.60, 0.63, 0.68, 0.93, 0.92, 0.90)
@@ -1127,6 +1128,61 @@ local UNIT_SPECS = {
 
 local unitOverlays = {} -- [unit] = overlayFrame
 local unitFramesActive = false
+local updateUnitOverlay
+
+local function getToTFrame()
+  local f = _G.TargetFrameToT
+  if type(f) == "table" then return f end
+  local tf = _G.TargetFrame
+  if type(tf) == "table" and type(tf.totFrame) == "table" then return tf.totFrame end
+  return nil
+end
+
+local function getBlizzUnitFrame(spec)
+  if spec.unit == "targettarget" then return getToTFrame() end
+  local f = _G[spec.frame]
+  if type(f) == "table" then return f end
+  return nil
+end
+
+local function isBlizzToTEnabled()
+  if C_CVar and C_CVar.GetCVarBool then
+    local v = safe(C_CVar.GetCVarBool, "showTargetOfTarget")
+    if type(v) == "boolean" then return v end
+  end
+  if GetCVar then
+    local v = safe(GetCVar, "showTargetOfTarget")
+    if v ~= nil then return tostring(v) == "1" end
+  end
+  return false
+end
+
+local function setBlizzToTEnabled(enable)
+  if inCombat() then
+    say("Leave combat before toggling Target-of-Target.")
+    return false
+  end
+  local val = enable and "1" or "0"
+  if C_CVar and C_CVar.SetCVar then
+    safe(C_CVar.SetCVar, "showTargetOfTarget", val)
+  elseif SetCVar then
+    safe(SetCVar, "showTargetOfTarget", val)
+  end
+  local tf = _G.TargetFrame
+  if type(tf) == "table" and type(tf.Update) == "function" then
+    safe(tf.Update, tf)
+  end
+  local tot = getToTFrame()
+  if type(tot) == "table" then
+    if type(tot.Update) == "function" then
+      safe(tot.Update, tot)
+    elseif type(_G.TargetofTarget_Update) == "function" then
+      safe(_G.TargetofTarget_Update, tot)
+    end
+  end
+  if updateUnitOverlay then updateUnitOverlay("targettarget") end
+  return true
+end
 
 local function formatExactNum(n)
   local s = tostring(math.floor(n + 0.5))
@@ -1397,7 +1453,7 @@ end
 local function ensureUnitOverlay(spec)
   local ov = unitOverlays[spec.unit]
   if ov then return ov end
-  local parent = _G[spec.frame]
+  local parent = getBlizzUnitFrame(spec)
   if type(parent) ~= "table" then return nil end
   local T = theme()
 
@@ -1495,7 +1551,22 @@ local function ensureUnitOverlay(spec)
   ov.contentRight = 3
   if ov.HookScript then
     safe(ov.HookScript, ov, "OnShow", function()
-      if unitFramesActive then updateUnitPortrait(spec.unit) end
+      if unitFramesActive then
+        updateUnitOverlay(spec.unit)
+        updateUnitPortrait(spec.unit)
+      end
+    end)
+  end
+  if spec.unit == "targettarget" and ov.SetScript then
+    -- WoW does not fire UNIT_HEALTH for "targettarget" and UNIT_TARGET on NPCs
+    -- can lag or be omitted; poll lightly only while ToT is actually shown.
+    local acc = 0
+    safe(ov.SetScript, ov, "OnUpdate", function(_, elapsed)
+      if not unitFramesActive then return end
+      acc = acc + (elapsed or 0)
+      if acc < 0.20 then return end
+      acc = 0
+      updateUnitOverlay("targettarget")
     end)
   end
   unitOverlays[spec.unit] = ov
@@ -1503,12 +1574,13 @@ local function ensureUnitOverlay(spec)
   return ov
 end
 
-local function updateUnitOverlay(unit)
+updateUnitOverlay = function(unit)
   local c = store()
   if not (c.enabled and c.unitFrames) then return end
   local ov = unitOverlays[unit]
   if not ov then return end
-  if not (UnitExists and safe(UnitExists, unit)) then return end
+  local exists = UnitExists and safe(UnitExists, unit)
+  if not (exists and readable(exists)) then return end
 
   local T = theme()
   -- Class crest icon (players only; shifts name right when visible)
@@ -1539,7 +1611,8 @@ local function updateUnitOverlay(unit)
   -- Name
   local uName = UnitName and safe(UnitName, unit)
   if uName and readable(uName) then
-    if unit == "targettarget" and UnitIsUnit and safe(UnitIsUnit, unit, "player") then
+    local isYou = (unit == "targettarget") and UnitIsUnit and safe(UnitIsUnit, unit, "player")
+    if readable(isYou) and isYou then
       safe(ov.nameText.SetText, ov.nameText, "|cfff07066>> YOU <<|r")
     else
       safe(ov.nameText.SetText, ov.nameText, tostring(uName))
@@ -1778,7 +1851,7 @@ local totHooked = false
 local clampingToT = false
 
 local function applyToTPosition()
-  local tot = _G.TargetFrameToT
+  local tot = getToTFrame()
   if type(tot) ~= "table" then return end
   if not totOrigPoint and tot.GetPoint then
     local pt, rel, relPt, x, y = safe(tot.GetPoint, tot, 1)
@@ -1810,7 +1883,7 @@ end
 
 local function hookToTPosition()
   if totHooked then return end
-  local tot = _G.TargetFrameToT
+  local tot = getToTFrame()
   if type(tot) ~= "table" or not hooksecurefunc or not tot.SetPoint then return end
   totHooked = true
   safe(hooksecurefunc, tot, "SetPoint", function()
@@ -1834,7 +1907,7 @@ local function positionToTMover(f)
     safe(f.SetPoint, f, pos.point, UIParent, pos.relPoint or pos.point, pos.x or 0, pos.y or 0)
     return
   end
-  local tot = _G.TargetFrameToT
+  local tot = getToTFrame()
   if type(tot) == "table" and tot.GetCenter then
     local cx, cy = safe(tot.GetCenter, tot)
     if type(cx) == "number" and type(cy) == "number" and cx > 0 and cy > 0 then
@@ -1915,6 +1988,11 @@ setToTUnlocked = function(unlock)
   local f = ensureToTMover()
   if not f then return end
   if totUnlocked then
+    if not isBlizzToTEnabled() and not inCombat() then
+      if setBlizzToTEnabled(true) then
+        say("Enabled WoW's Target-of-Target setting so the frame appears when your target has a target.")
+      end
+    end
     positionToTMover(f)
     safe(f.EnableMouse, f, true)
     safe(f.Show, f)
@@ -1937,7 +2015,7 @@ local function applyUnitFrames()
   end
   for i = 1, #UNIT_SPECS do
     local spec = UNIT_SPECS[i]
-    local blizz = _G[spec.frame]
+    local blizz = getBlizzUnitFrame(spec)
     if type(blizz) == "table" then
       if want then
         if blizz.SetAlpha then safe(blizz.SetAlpha, blizz, 0) end
@@ -2631,6 +2709,12 @@ local function render(frame)
     end
     ui:Buttons(fmtBtns, 2)
 
+    ui:Check({
+      checked = isBlizzToTEnabled(),
+      label = "   Show Target-of-Target frame",
+      right = "WoW Combat setting",
+      onClick = function(v) setBlizzToTEnabled(v); refresh() end,
+    })
     ui:Buttons({
       { text = totUnlocked and "Lock Target-of-Target" or "Move Target-of-Target",
         color = totUnlocked and "green" or "gold",
