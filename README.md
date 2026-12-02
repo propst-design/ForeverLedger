@@ -32,6 +32,14 @@ Your leveling companion for **World of Warcraft: Forever**. One window (minimap 
    ```
 2. Restart World of Warcraft: Forever and enable **Forever Ledger** in the AddOns menu.
 
+## Updating
+
+Forever Ledger includes a zero-dependency Windows auto-updater right inside the addon folder:
+
+- **One-click update**: Double-click `Update-ForeverLedger.cmd` inside `Interface/AddOns/ForeverLedger/`. It checks GitHub Releases, verifies the download checksum, and updates the addon in place without touching your settings (`WTF/SavedVariables`).
+- **Automatic updates on sign-in**: When `Update-ForeverLedger.cmd` finishes, press **A** to toggle automatic background updates on Windows sign-in (adds/removes a standard Startup shortcut — no admin rights needed).
+- **CLI flags** (optional): `Update-ForeverLedger.cmd -Check` (check only), `-Force` (reinstall), `-EnableAuto`, `-DisableAuto`, or `-Auto` (silent mode; logs to `updater.log`).
+
 ## Just for fun
 
 - **Emotes board** (`/emotes`): 60 emotes on buttons, so one click does the emote. Right-click a button to pin it to Favorites.

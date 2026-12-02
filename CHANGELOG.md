@@ -9,6 +9,7 @@
   - Refined `UI.lua` widget proportions (stat tiles, cards, headers, and button grids) for tighter, cleaner scanning.
 - **All 3 Talent Trees Side-by-Side** (`Modules/Talents.lua`): Displays all 3 spec trees (`7 tiers × 4 columns` each) simultaneously across `720px` with per-tree reset buttons, prerequisite connectors, interactive allocation, and a single-row 9-class selector — fitting all 3 trees on screen at once without scrolling.
 - **Wide Single-Row Spells Browser** (`Ledger.lua`): Collapsed the 9-class selector and school filters onto single rows with wide single-line spell cards.
+- **Bundled Windows Auto-Updater** (`Update-ForeverLedger.cmd`, `Update-ForeverLedger.ps1`): Zero-dependency updater shipped inside the addon folder — double-click to check GitHub Releases, verify SHA-256 checksums, and update in place without touching `WTF/SavedVariables`, with a one-key toggle (`A`) for automatic background updates on Windows sign-in.
 
 ## 2.10.0
 
