@@ -429,6 +429,11 @@ local function applyFont(fs, size)
   safe(fs.SetFont, fs, font, size, "OUTLINE")
 end
 
+local plateOverlays = setmetatable({}, { __mode = "k" })   -- [plate] = overlay (never mutate Blizzard plate tables)
+local ufAlphaHooked = setmetatable({}, { __mode = "k" })   -- [uf] = true
+local cbCastHooked = setmetatable({}, { __mode = "k" })    -- [cb] = true
+local cbClampingAlpha = setmetatable({}, { __mode = "k" }) -- [cb] = true
+
 local function getBlizzCastBars(uf)
   if type(uf) ~= "table" then return nil end
   local a, b = uf.castBar, uf.CastBar
@@ -439,23 +444,25 @@ local function getBlizzCastBars(uf)
 end
 
 local function clampBlizzCastBar(cb, plate, force)
-  if cb.__flClampingAlpha then return end
-  if not force and not (plate and plate.__flPlate and plate.__flPlate:IsShown()) then return end
-  cb.__flClampingAlpha = true
+  if cbClampingAlpha[cb] then return end
+  local ov = plate and plateOverlays[plate]
+  if not force and not (ov and ov:IsShown()) then return end
+  cbClampingAlpha[cb] = true
   if cb.SetIgnoreParentAlpha then safe(cb.SetIgnoreParentAlpha, cb, false) end
   if cb.SetAlpha then safe(cb.SetAlpha, cb, 0) end
-  cb.__flClampingAlpha = false
+  cbClampingAlpha[cb] = nil
 end
 
 local function hideBlizzUnitFrame(plate)
   local uf = plate and plate.UnitFrame
   if not uf then return end
   if uf.SetAlpha then safe(uf.SetAlpha, uf, 0) end
-  if not uf.__flAlphaHooked and hooksecurefunc then
-    uf.__flAlphaHooked = true
+  if not ufAlphaHooked[uf] and hooksecurefunc then
+    ufAlphaHooked[uf] = true
     safe(hooksecurefunc, uf, "Show", function(self)
       local p = self:GetParent()
-      if p and p.__flPlate and p.__flPlate:IsShown() then
+      local ov = p and plateOverlays[p]
+      if ov and ov:IsShown() then
         safe(self.SetAlpha, self, 0)
       end
     end)
@@ -465,8 +472,8 @@ local function hideBlizzUnitFrame(plate)
     for i = 1, #cbs do
       local cb = cbs[i]
       clampBlizzCastBar(cb, plate, true)
-      if not cb.__flCastHooked and hooksecurefunc then
-        cb.__flCastHooked = true
+      if not cbCastHooked[cb] and hooksecurefunc then
+        cbCastHooked[cb] = true
         if cb.Show then
           safe(hooksecurefunc, cb, "Show", function(self)
             local p = self:GetParent() and self:GetParent():GetParent()
@@ -475,7 +482,7 @@ local function hideBlizzUnitFrame(plate)
         end
         if cb.SetAlpha then
           safe(hooksecurefunc, cb, "SetAlpha", function(self, a)
-            if self.__flClampingAlpha then return end
+            if cbClampingAlpha[self] then return end
             if type(a) == "number" and a > 0 then
               local p = self:GetParent() and self:GetParent():GetParent()
               clampBlizzCastBar(self, p)
@@ -501,9 +508,9 @@ local function restoreBlizzUnitFrame(plate)
   if cbs then
     for i = 1, #cbs do
       local cb = cbs[i]
-      cb.__flClampingAlpha = true
+      cbClampingAlpha[cb] = true
       if cb.SetAlpha then safe(cb.SetAlpha, cb, 1) end
-      cb.__flClampingAlpha = false
+      cbClampingAlpha[cb] = nil
     end
   end
   local af = getNativeAurasFrame(plate)
@@ -587,7 +594,7 @@ local function applyOverlaySize(ov, c)
 end
 
 local function getOrCreateOverlay(plate, c)
-  if plate.__flPlate then return plate.__flPlate end
+  if plateOverlays[plate] then return plateOverlays[plate] end
 
   local ov = CreateFrame("Frame", nil, plate)
   ov:SetPoint("CENTER", plate, "CENTER", 0, 0)
@@ -748,7 +755,7 @@ local function getOrCreateOverlay(plate, c)
   end
 
   applyOverlaySize(ov, c)
-  plate.__flPlate = ov
+  plateOverlays[plate] = ov
   return ov
 end
 
@@ -1147,7 +1154,7 @@ local function updatePlate(unit)
   local c = db()
 
   if not c.on or shouldSkipPlate(unit) then
-    if plate.__flPlate then plate.__flPlate:Hide() end
+    if plateOverlays[plate] then plateOverlays[plate]:Hide() end
     restoreBlizzUnitFrame(plate)
     return
   end
@@ -1172,7 +1179,8 @@ end
 local function refreshAllPlates(resize)
   local c = db()
   for unit, plate in pairs(activePlates) do
-    if resize and plate.__flPlate then applyOverlaySize(plate.__flPlate, c) end
+    local ov = plateOverlays[plate]
+    if resize and ov then applyOverlaySize(ov, c) end
     updatePlate(unit)
   end
 end
@@ -1219,6 +1227,7 @@ ns.nameplates = np
 
 function np.store() return db() end
 function np.isOn() return db().on and true or false end
+function np.getOverlay(plate) return plate and plateOverlays[plate] or nil end
 function np.activeCount()
   local n = 0
   for _ in pairs(activePlates) do n = n + 1 end
@@ -1320,11 +1329,12 @@ evFrame:SetScript("OnEvent", function(_, event, unit)
     if plate then
       activePlates[unit] = plate
       -- Hard-reset recycled frame state before populating new unit
-      if plate.__flPlate then
-        plate.__flPlate.castBar.casting = false
-        plate.__flPlate.castBar.channeling = false
-        plate.__flPlate.castBar.durObj = nil
-        plate.__flPlate.castBar:Hide()
+      local ov = plateOverlays[plate]
+      if ov then
+        ov.castBar.casting = false
+        ov.castBar.channeling = false
+        ov.castBar.durObj = nil
+        ov.castBar:Hide()
       end
       updatePlate(unit)
     end
@@ -1335,13 +1345,14 @@ evFrame:SetScript("OnEvent", function(_, event, unit)
     local plate = activePlates[unit]
     activePlates[unit] = nil
     if plate then
-      if plate.__flPlate then
-        plate.__flPlate.unit = nil
-        plate.__flPlate.castBar.casting = false
-        plate.__flPlate.castBar.channeling = false
-        plate.__flPlate.castBar.durObj = nil
-        plate.__flPlate.castBar:Hide()
-        plate.__flPlate:Hide()
+      local ov = plateOverlays[plate]
+      if ov then
+        ov.unit = nil
+        ov.castBar.casting = false
+        ov.castBar.channeling = false
+        ov.castBar.durObj = nil
+        ov.castBar:Hide()
+        ov:Hide()
       end
       restoreBlizzUnitFrame(plate)
     end
@@ -1373,7 +1384,7 @@ evFrame:SetScript("OnEvent", function(_, event, unit)
   if not unit or not activePlates[unit] then return end
   if not c.on then return end
   local plate = activePlates[unit]
-  local ov = plate and plate.__flPlate
+  local ov = plate and plateOverlays[plate]
   if not ov or not ov:IsShown() then return end
 
   if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then

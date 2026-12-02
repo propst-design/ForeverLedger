@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.3
+
+- **Combat Taint Hardening** (`Modules/HUD.lua`, `Modules/Nameplates.lua`):
+  - Moved all custom tracking fields (`__flHudDrag`, `__flMoving`, `__flPlate`, `__flAlphaHooked`, `__flCastHooked`, `__flClampingAlpha`) off Blizzard panel and nameplate frames into local weak-keyed tables so Blizzard frame tables are never mutated.
+  - Deferred all native panel layout calls (`SetScale`, `SetPoint`, `SetMovable`, `EnableMouse`, `StartMoving`) and `TargetFrame.AuraContainer` re-anchoring unconditionally during `InCombatLockdown()` until `PLAYER_REGEN_ENABLED`.
+  - Stopped touching Blizzard action bars and bag bars (`MainActionBar`, `MainMenuBar`, `MultiBar*`, `BagsBar`) with `SetAlpha` when smart-fade is turned off, restoring only bars that were actually faded.
+
 ## 3.0.0
 
 - **Forever Ledger 3.0 Redesign** (`Ledger.lua`, `UI.lua`):

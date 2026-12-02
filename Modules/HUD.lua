@@ -259,6 +259,9 @@ local function isOn() return store().enabled == true end
 ------------------------------------------------------------------------------
 local hookedPanels = {}       -- [frame] = { name = string, origScale = number }
 local panelList = {}          -- ordered list of hooked frames
+local dragHandles = setmetatable({}, { __mode = "k" })   -- [handle] = true (never mutate Blizzard frame tables)
+local movingFrames = setmetatable({}, { __mode = "k" })  -- [frame] = true
+local fadedBars = setmetatable({}, { __mode = "k" })     -- [frame] = true (only restore bars we faded)
 local pendingCombatApply = false
 local minimapBorder = nil
 local minimapOrigMask = nil
@@ -306,7 +309,7 @@ local function applyPanelPosition(frame, name)
   if not (c.enabled and c.movePanels and c.rememberPos and name) then return end
   local pos = c.panelPos[name]
   if not pos then return end
-  if inCombat() and isProtected(frame) then
+  if inCombat() then
     pendingCombatApply = true
     return
   end
@@ -319,7 +322,7 @@ end
 local function applyPanelScale(frame, info)
   local c = store()
   if not frame or not frame.SetScale then return end
-  if inCombat() and isProtected(frame) then
+  if inCombat() then
     pendingCombatApply = true
     return
   end
@@ -333,10 +336,10 @@ local function applyPanelScale(frame, info)
 end
 
 local function attachDragHandle(handle, targetFrame, name)
-  if not handle or handle.__flHudDrag then return end
-  handle.__flHudDrag = true
+  if not handle or dragHandles[handle] then return end
+  dragHandles[handle] = true
   if handle.EnableMouse then
-    if not (inCombat() and isProtected(handle)) then
+    if not inCombat() then
       safe(handle.EnableMouse, handle, true)
     end
   end
@@ -353,23 +356,23 @@ local function attachDragHandle(handle, targetFrame, name)
         return
       end
       if btn ~= "LeftButton" then return end
-      if inCombat() and isProtected(targetFrame) then return end
+      if inCombat() then return end
       if targetFrame.SetMovable then safe(targetFrame.SetMovable, targetFrame, true) end
       if targetFrame.SetClampedToScreen then safe(targetFrame.SetClampedToScreen, targetFrame, true) end
       if targetFrame.StartMoving then
-        targetFrame.__flMoving = true
+        movingFrames[targetFrame] = true
         safe(targetFrame.StartMoving, targetFrame)
       end
     end)
     safe(handle.HookScript, handle, "OnMouseUp", function(_, btn)
-      if btn ~= "LeftButton" or not targetFrame.__flMoving then return end
-      targetFrame.__flMoving = false
+      if btn ~= "LeftButton" or not movingFrames[targetFrame] then return end
+      movingFrames[targetFrame] = nil
       if targetFrame.StopMovingOrSizing then safe(targetFrame.StopMovingOrSizing, targetFrame) end
       savePanelPosition(targetFrame, name)
     end)
     safe(handle.HookScript, handle, "OnHide", function()
-      if targetFrame.__flMoving then
-        targetFrame.__flMoving = false
+      if movingFrames[targetFrame] then
+        movingFrames[targetFrame] = nil
         if targetFrame.StopMovingOrSizing then safe(targetFrame.StopMovingOrSizing, targetFrame) end
       end
     end)
@@ -393,7 +396,7 @@ local function registerPanel(frame, name)
     hookedPanels[frame] = info
     panelList[#panelList + 1] = frame
 
-    if not (inCombat() and isProtected(frame)) then
+    if not inCombat() then
       if frame.SetMovable then safe(frame.SetMovable, frame, true) end
       if frame.SetClampedToScreen then safe(frame.SetClampedToScreen, frame, true) end
     end
@@ -533,38 +536,36 @@ local function shouldShowBars()
   return false
 end
 
+local function applyGroupFade(names, enabled, showCombat, low)
+  for i = 1, #names do
+    local f = _G[names[i]]
+    if type(f) == "table" and f.SetAlpha then
+      if enabled then
+        local targetAlpha = (showCombat or frameOrChildHovered(f)) and 1.0 or low
+        if targetAlpha < 1.0 then
+          fadedBars[f] = true
+          safe(f.SetAlpha, f, targetAlpha)
+        elseif fadedBars[f] then
+          fadedBars[f] = nil
+          safe(f.SetAlpha, f, 1.0)
+        end
+      elseif fadedBars[f] then
+        fadedBars[f] = nil
+        safe(f.SetAlpha, f, 1.0)
+      end
+    end
+  end
+end
+
 local function updateBarFade()
   local c = store()
   local showCombat = shouldShowBars()
   local low = tonumber(c.fadeAlpha) or 0.15
   if low < 0 then low = 0 elseif low > 1 then low = 1 end
 
-  local fadeSec = c.enabled and c.fadeBars
-  for i = 1, #FADE_SECONDARY do
-    local f = _G[FADE_SECONDARY[i]]
-    if type(f) == "table" and f.SetAlpha then
-      local targetAlpha = ((not fadeSec) or showCombat or frameOrChildHovered(f)) and 1.0 or low
-      safe(f.SetAlpha, f, targetAlpha)
-    end
-  end
-
-  local fadeMicro = c.enabled and c.fadeMicroBags
-  for i = 1, #FADE_MICRO_BAGS do
-    local f = _G[FADE_MICRO_BAGS[i]]
-    if type(f) == "table" and f.SetAlpha then
-      local targetAlpha = ((not fadeMicro) or showCombat or frameOrChildHovered(f)) and 1.0 or low
-      safe(f.SetAlpha, f, targetAlpha)
-    end
-  end
-
-  local fadeMain = c.enabled and c.fadeBars and c.fadeMainBar
-  for i = 1, #FADE_MAIN do
-    local f = _G[FADE_MAIN[i]]
-    if type(f) == "table" and f.SetAlpha then
-      local targetAlpha = ((not fadeMain) or showCombat or frameOrChildHovered(f)) and 1.0 or low
-      safe(f.SetAlpha, f, targetAlpha)
-    end
-  end
+  applyGroupFade(FADE_SECONDARY, c.enabled and c.fadeBars, showCombat, low)
+  applyGroupFade(FADE_MICRO_BAGS, c.enabled and c.fadeMicroBags, showCombat, low)
+  applyGroupFade(FADE_MAIN, c.enabled and c.fadeBars and c.fadeMainBar, showCombat, low)
 end
 
 local function syncFadeTicker()
@@ -1970,7 +1971,10 @@ local function alignTargetAuraContainer(want)
   if type(tf) ~= "table" then return end
   local ac = (type(tf.GetAuraContainer) == "function" and safe(tf.GetAuraContainer, tf)) or tf.AuraContainer
   if type(ac) ~= "table" or not ac.ClearAllPoints or not ac.SetPoint then return end
-  if inCombat() and isProtected(ac) then return end
+  if inCombat() then
+    pendingCombatApply = true
+    return
+  end
   aligningTargetAuras = true
   if want and type(ov) == "table" then
     safe(ac.ClearAllPoints, ac)
@@ -2568,6 +2572,7 @@ evFrame:SetScript("OnEvent", function(_, ev, arg1, arg2, arg3)
       reapplyAllPanels()
       syncToTCVar()
       applyToTPosition()
+      if unitFramesActive then alignTargetAuraContainer(true) end
     end
   elseif ev == "PLAYER_TARGET_CHANGED" then
     updateBarFade()
