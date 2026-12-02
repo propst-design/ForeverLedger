@@ -269,6 +269,7 @@ local minimapHookedWheel = false
 local hiddenEndcaps = {}      -- [region] = true
 local infoBarFrame = nil
 local infoSegments = nil
+local infoBarLedgerTopHit = nil
 local fadeTicker = nil
 local infoTicker = nil
 local tooltipHooked = false
@@ -809,7 +810,8 @@ local function ensureInfoBar()
   local T = theme()
   local bar = CreateFrame("Frame", "ForeverLedgerInfoBar", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
   safe(bar.SetHeight, bar, 20)
-  safe(bar.SetFrameStrata, bar, "MEDIUM")
+  safe(bar.SetFrameStrata, bar, "BACKGROUND")
+  safe(bar.SetFrameLevel, bar, 1)
   setBackdropSafe(bar, T.bg, T.borderGold)
 
   -- Left cluster: Zone/Coords, Hearth
@@ -840,19 +842,44 @@ local function ensureInfoBar()
   safe(segXP.SetPoint, segXP, "CENTER", bar, "CENTER", -40, 0)
 
   -- Right cluster (anchored right-to-left): Ledger, Perf, Gold, Durability, Bags
-  local segLedger = makeSegment(bar, 62, "RIGHT", "Forever Ledger", function(tt)
-    tt:AddLine("Left-click: toggle Ledger window", 0.75, 0.78, 0.84)
-    tt:AddLine("Right-click: HUD & Panels settings", 0.75, 0.78, 0.84)
-  end, function(_, btn)
+  local function onLedgerClick(_, btn)
     if btn == "RightButton" then
       if ns.openLedgerTab then ns.openLedgerTab("hud") end
     elseif ns.toggleLedger then
       ns.toggleLedger()
     end
-  end)
+  end
+  local function showLedgerTip(owner)
+    if not GameTooltip then return end
+    safe(GameTooltip.SetOwner, GameTooltip, owner, "ANCHOR_BOTTOM")
+    safe(GameTooltip.SetText, GameTooltip, "Forever Ledger", 0.88, 0.66, 0.25)
+    safe(GameTooltip.AddLine, GameTooltip, "Left-click: toggle Ledger window", 0.75, 0.78, 0.84)
+    safe(GameTooltip.AddLine, GameTooltip, "Right-click: HUD & Panels settings", 0.75, 0.78, 0.84)
+    safe(GameTooltip.Show, GameTooltip)
+  end
+
+  local segLedger = makeSegment(bar, 62, "RIGHT", "Forever Ledger", function(tt)
+    tt:AddLine("Left-click: toggle Ledger window", 0.75, 0.78, 0.84)
+    tt:AddLine("Right-click: HUD & Panels settings", 0.75, 0.78, 0.84)
+  end, onLedgerClick)
   if segLedger.RegisterForClicks then safe(segLedger.RegisterForClicks, segLedger, "LeftButtonUp", "RightButtonUp") end
   segLedger:SetText("|cffe0a940Ledger|r")
   safe(segLedger.SetPoint, segLedger, "RIGHT", bar, "RIGHT", -8, 0)
+
+  -- Razor-thin top-edge click strip for Ledger so it stays clickable at the top pixel
+  -- of the screen even when overlapping buffs sit above the BACKGROUND-strata Info Bar.
+  local topHit = CreateFrame("Button", "ForeverLedgerInfoBarLedgerTopHit", bar)
+  safe(topHit.SetFrameStrata, topHit, "HIGH")
+  safe(topHit.SetFrameLevel, topHit, 1)
+  safe(topHit.SetHeight, topHit, 4)
+  if topHit.RegisterForClicks then safe(topHit.RegisterForClicks, topHit, "LeftButtonUp", "RightButtonUp") end
+  safe(topHit.SetScript, topHit, "OnClick", onLedgerClick)
+  safe(topHit.SetScript, topHit, "OnEnter", function() showLedgerTip(segLedger) end)
+  safe(topHit.SetScript, topHit, "OnLeave", function()
+    if GameTooltip and GameTooltip.Hide then safe(GameTooltip.Hide, GameTooltip) end
+  end)
+  safe(topHit.Hide, topHit)
+  infoBarLedgerTopHit = topHit
 
   local segPerf = makeSegment(bar, 115, "RIGHT", "Performance", function(tt)
     tt:AddLine("Framerate and world/home latency.", 0.75, 0.78, 0.84)
@@ -960,12 +987,25 @@ local function applyInfoBar()
       end
     end
     layoutInfoBarSegments(isPill)
+    if infoBarLedgerTopHit and infoSegments and infoSegments.ledger then
+      if c.infoBarPos == "TOP" then
+        local topOff = isPill and 2 or 0
+        safe(infoBarLedgerTopHit.ClearAllPoints, infoBarLedgerTopHit)
+        safe(infoBarLedgerTopHit.SetPoint, infoBarLedgerTopHit, "TOPLEFT", infoSegments.ledger, "TOPLEFT", 0, topOff)
+        safe(infoBarLedgerTopHit.SetPoint, infoBarLedgerTopHit, "TOPRIGHT", bar, "TOPRIGHT", 0, topOff)
+        safe(infoBarLedgerTopHit.SetHeight, infoBarLedgerTopHit, 4)
+        safe(infoBarLedgerTopHit.Show, infoBarLedgerTopHit)
+      else
+        safe(infoBarLedgerTopHit.Hide, infoBarLedgerTopHit)
+      end
+    end
     safe(bar.Show, bar)
     updateInfoBar()
     if not infoTicker and C_Timer and C_Timer.NewTicker then
       infoTicker = safe(C_Timer.NewTicker, 1.0, updateInfoBar)
     end
   else
+    if infoBarLedgerTopHit and infoBarLedgerTopHit.Hide then safe(infoBarLedgerTopHit.Hide, infoBarLedgerTopHit) end
     if infoBarFrame and infoBarFrame.Hide then safe(infoBarFrame.Hide, infoBarFrame) end
     if infoTicker and infoTicker.Cancel then safe(infoTicker.Cancel, infoTicker) end
     infoTicker = nil

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.4
+
+- **HUD Info Bar Buff Layering & Top-Edge Ledger Click Strip** (`Modules/HUD.lua`):
+  - Lowered `ForeverLedgerInfoBar` to `BACKGROUND` strata so overlapping buff rows render on top of the bar and stay directly hoverable/clickable.
+  - Added a transparent 4px top-edge click strip (`HIGH` strata, flush with `y = 0`) over the **Ledger** button whenever the Info Bar is top-anchored, so you can click the top pixel of the screen to open Forever Ledger or HUD settings even when buffs cover the button.
+
 ## 3.0.3
 
 - **Combat Taint Hardening** (`Modules/HUD.lua`, `Modules/Nameplates.lua`):
