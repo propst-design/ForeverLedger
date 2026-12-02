@@ -7,6 +7,9 @@ on:
     paths:
       - "**.lua"
       - "ForeverLedger.toc"
+      - "Update-ForeverLedger.cmd"
+      - "Update-ForeverLedger.ps1"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 permissions:
@@ -50,7 +53,7 @@ jobs:
           STAGE="build/ForeverLedger"
           mkdir -p "$STAGE"
 
-          cp ForeverLedger.toc *.lua README.md CHANGELOG.md LICENSE.txt "$STAGE/"
+          cp ForeverLedger.toc *.lua README.md CHANGELOG.md LICENSE.txt Update-ForeverLedger.cmd Update-ForeverLedger.ps1 "$STAGE/"
           cp -r Libs Modules "$STAGE/"
 
           # Ensure packaged TOC matches the release version
