@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0
+
+- **Forever Ledger 3.0 Redesign** (`Ledger.lua`, `UI.lua`):
+  - Expanded the window to a spacious `920 × 620` layout (`720px` content width, +60% wider) with built-in **UI Scale controls** (`-` / `90%` / `+`, `70%–115%`, saved in `ForeverLedgerDB.uiScale`).
+  - Slimmed the top chrome from `135px` to `56px` (combined portrait/character/gold/scale header + sleek `12px` XP/Quest-XP/Rested bar) and footer to `32px`, reclaiming over `80px` of vertical viewport.
+  - Organized the 18 sidebar tabs into 4 clean groups (**Core**, **Class & Gear**, **World**, **System**) with compact `21px` rows and generous breathing room.
+  - Refined `UI.lua` widget proportions (stat tiles, cards, headers, and button grids) for tighter, cleaner scanning.
+- **All 3 Talent Trees Side-by-Side** (`Modules/Talents.lua`): Displays all 3 spec trees (`7 tiers × 4 columns` each) simultaneously across `720px` with per-tree reset buttons, prerequisite connectors, interactive allocation, and a single-row 9-class selector — fitting all 3 trees on screen at once without scrolling.
+- **Wide Single-Row Spells Browser** (`Ledger.lua`): Collapsed the 9-class selector and school filters onto single rows with wide single-line spell cards.
+
 ## 2.10.0
 
 - **All-Class Talent Viewer & Point Planner** (`Modules/Talents.lua`, `TalentData.lua`): Added a 9-class selector and interactive 7-tier × 4-column Obsidian & Gold talent tree viewer for every WoW: Forever class (467 talents with icons, prerequisite connectors, and full rank-by-rank tooltips). Left-click to allocate, Shift-click to max, right-click to remove (enforcing 51-point cap, 5-points-per-tier unlocks, and prerequisites), plus **Reset Tree**, **Reset All**, **My Talents**, **Load Build**, and `/talents [class]`.

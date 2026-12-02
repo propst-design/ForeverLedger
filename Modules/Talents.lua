@@ -308,19 +308,20 @@ local function scoreBuild(build, byExact, byLower)
 end
 
 ------------------------------------------------------------------------------
--- Custom 7-tier x 4-column Obsidian & Gold talent grid widget
+-- Custom 3-Tree Side-by-Side (7-tier x 4-column each) Obsidian & Gold canvas
 ------------------------------------------------------------------------------
-local TILE_SIZE = 40
-local COL_STEP = 88
-local ROW_STEP = 52
-local HEADER_H = 30
-local TOP_PAD = 12
-local BOT_PAD = 14
-local GRID_H = HEADER_H + TOP_PAD + (6 * ROW_STEP + TILE_SIZE) + BOT_PAD -- 408px
+local TILE_SIZE = 34
+local COL_STEP = 50
+local ROW_STEP = 44
+local HEADER_H = 26
+local TOP_PAD = 10
+local BOT_PAD = 12
+local TREE_GAP = 9
+local GRID_H = HEADER_H + TOP_PAD + (6 * ROW_STEP + TILE_SIZE) + BOT_PAD -- 346px
 
-local function tileCenter(col, row, width)
+local function tileCenter(col, row, treeW)
   local gridW = 3 * COL_STEP + TILE_SIZE
-  local leftPad = math.floor((width - gridW) * 0.5) + 12
+  local leftPad = math.max(24, math.floor((treeW - gridW) * 0.5) + 7)
   local x = leftPad + (col - 1) * COL_STEP + TILE_SIZE * 0.5
   local y = -(HEADER_H + TOP_PAD + (row - 1) * ROW_STEP + TILE_SIZE * 0.5)
   return x, y
@@ -392,20 +393,18 @@ local function showTalentTooltip(btn)
   GameTooltip:Show()
 end
 
-local function createGridWidget(parent)
+local function createTreePanel(parent, treeW)
   local UI = ns.UI
   local T = UI.THEME
-  local w = ns.CONTENT_WIDTH or 450
 
   local box = CreateFrame("Frame", nil, parent, UI.TEMPLATE)
-  box:SetSize(w, GRID_H)
+  box:SetSize(treeW, GRID_H)
   if box.SetBackdrop then
     box:SetBackdrop(UI.BACKDROP)
     box:SetBackdropColor(T.inset[1], T.inset[2], T.inset[3], 0.96)
     box:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 0.95)
   end
 
-  -- Top header strip
   local hdrBg = box:CreateTexture(nil, "BACKGROUND", nil, 1)
   hdrBg:SetPoint("TOPLEFT", 1, -1)
   hdrBg:SetPoint("TOPRIGHT", -1, -1)
@@ -419,32 +418,57 @@ local function createGridWidget(parent)
   hdrLine:SetColorTexture(T.gold[1], T.gold[2], T.gold[3], 0.35)
 
   box.treeIcon = box:CreateTexture(nil, "ARTWORK")
-  box.treeIcon:SetSize(18, 18)
-  box.treeIcon:SetPoint("TOPLEFT", 8, -6)
+  box.treeIcon:SetSize(16, 16)
+  box.treeIcon:SetPoint("TOPLEFT", 6, -5)
   if box.treeIcon.SetTexCoord then box.treeIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 
-  box.treeTitle = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  box.treeTitle:SetPoint("LEFT", box.treeIcon, "RIGHT", 6, 0)
+  box.treeTitle = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  box.treeTitle:SetPoint("LEFT", box.treeIcon, "RIGHT", 5, 0)
   box.treeTitle:SetTextColor(T.gold[1], T.gold[2], T.gold[3])
 
-  box.treeRight = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  box.treeRight:SetPoint("TOPRIGHT", -10, -9)
-  box.treeRight:SetTextColor(0.76, 0.78, 0.82)
+  box.resetBtn = UI.MakeButton(box, 18, 16, "x", { tipAnchor = "ANCHOR_TOP" })
+  box.resetBtn:SetPoint("TOPRIGHT", -4, -5)
+  box.resetBtn:SetScript("OnClick", function(self)
+    if self.className and self.treeIdx then
+      resetTree(self.className, self.treeIdx)
+      if ns.UI and ns.UI.PlaySound then ns.UI.PlaySound("IG_MAINMENU_OPTION_CHECKBOX_OFF") end
+      refresh()
+    end
+  end)
+
+  box.treePts = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  box.treePts:SetPoint("RIGHT", box.resetBtn, "LEFT", -5, 0)
+  box.treePts:SetTextColor(0.82, 0.84, 0.88)
 
   -- Subtle tier point markers on the left margin (0, 5, 10, 15, 20, 25, 30)
   box.tierLabels = {}
   for r = 1, 7 do
     local fs = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    local _, cy = tileCenter(1, r, w)
-    fs:SetPoint("LEFT", box, "TOPLEFT", 12, cy)
+    local _, cy = tileCenter(1, r, treeW)
+    fs:SetPoint("LEFT", box, "TOPLEFT", 5, cy)
     fs:SetText(tostring((r - 1) * 5))
-    fs:SetTextColor(0.42, 0.45, 0.50)
+    fs:SetTextColor(0.40, 0.43, 0.48)
     box.tierLabels[r] = fs
   end
 
+  box.treeW = treeW
   box.arrows = {}
   box.tiles = {}
   return box
+end
+
+local function createGridWidget(parent)
+  local w = ns.CONTENT_WIDTH or 720
+  local treeW = math.floor((w - 2 * TREE_GAP) / 3)
+  local wrap = CreateFrame("Frame", nil, parent)
+  wrap:SetSize(w, GRID_H)
+  wrap.panels = {}
+  for ti = 1, 3 do
+    local p = createTreePanel(wrap, treeW)
+    p:SetPoint("TOPLEFT", (ti - 1) * (treeW + TREE_GAP), 0)
+    wrap.panels[ti] = p
+  end
+  return wrap
 end
 
 local function takeArrow(box, idx)
@@ -489,7 +513,7 @@ local function takeTile(box, idx)
 
   -- Rank badge pill in bottom-right corner
   b.badgeBg = b:CreateTexture(nil, "OVERLAY")
-  b.badgeBg:SetSize(24, 13)
+  b.badgeBg:SetSize(22, 12)
   b.badgeBg:SetPoint("BOTTOMRIGHT", 2, -2)
   b.badgeBg:SetColorTexture(0.05, 0.06, 0.08, 0.94)
 
@@ -521,15 +545,14 @@ local function takeTile(box, idx)
   return b
 end
 
-local function drawGrid(box, className, treeIdx)
+local function drawTreePanel(box, className, treeIdx)
   local grid = getTrees(className)
   local tr = grid and grid[treeIdx]
   if not tr then box:Hide(); return end
-  local w = ns.CONTENT_WIDTH or 450
+  box:Show()
+  local w = box.treeW or 234
   local d = getDraft(className)[treeIdx]
   local tPts = treePoints(className, treeIdx)
-  local totPts = totalPoints(className)
-  local reqLv = totPts > 0 and (9 + totPts) or 10
 
   if tr.icon and tr.icon > 0 then
     box.treeIcon:SetTexture(tr.icon)
@@ -538,8 +561,12 @@ local function drawGrid(box, className, treeIdx)
     box.treeIcon:SetTexture(ICON)
     box.treeIcon:Show()
   end
-  box.treeTitle:SetText(tr.name .. "  " .. C.GREY .. "(" .. tPts .. " pts)|r")
-  box.treeRight:SetText(totPts .. " / " .. MAX_POINTS .. " total  -  Req Lv " .. reqLv)
+  box.treeTitle:SetText(tr.name)
+  box.treePts:SetText(tostring(tPts))
+  if tPts > 0 then box.treePts:SetTextColor(0.95, 0.78, 0.28) else box.treePts:SetTextColor(0.54, 0.57, 0.62) end
+  box.resetBtn.className = className
+  box.resetBtn.treeIdx = treeIdx
+  box.resetBtn.tip = "Reset " .. tr.name .. " points"
 
   -- Highlight unlocked tier numbers
   for r = 1, 7 do
@@ -564,34 +591,31 @@ local function drawGrid(box, className, treeIdx)
       if met then ar, ag, ab, aa = 0.88, 0.68, 0.26, 0.95 end
 
       if pre.c == t.c then
-        -- Vertical line downward
         aIdx = aIdx + 1
         local seg = takeArrow(box, aIdx)
         seg:ClearAllPoints()
         local topY = y1 - TILE_SIZE * 0.5
         local botY = y2 + TILE_SIZE * 0.5
         seg:SetPoint("TOP", box, "TOPLEFT", x1, topY)
-        seg:SetSize(3, math.max(2, topY - botY))
+        seg:SetSize(2, math.max(2, topY - botY))
         seg:SetColorTexture(ar, ag, ab, aa)
       elseif pre.r == t.r then
-        -- Horizontal line
         aIdx = aIdx + 1
         local seg = takeArrow(box, aIdx)
         seg:ClearAllPoints()
         local leftX = math.min(x1, x2) + TILE_SIZE * 0.5
         local rightX = math.max(x1, x2) - TILE_SIZE * 0.5
         seg:SetPoint("LEFT", box, "TOPLEFT", leftX, y1)
-        seg:SetSize(math.max(2, rightX - leftX), 3)
+        seg:SetSize(math.max(2, rightX - leftX), 2)
         seg:SetColorTexture(ar, ag, ab, aa)
       else
-        -- L-shaped connector: horizontal from prereq to target column, then vertical down
         aIdx = aIdx + 1
         local hSeg = takeArrow(box, aIdx)
         hSeg:ClearAllPoints()
         local sx = x2 > x1 and (x1 + TILE_SIZE * 0.5) or x2
         local ex = x2 > x1 and (x2 + 1) or (x1 - TILE_SIZE * 0.5)
         hSeg:SetPoint("LEFT", box, "TOPLEFT", sx, y1)
-        hSeg:SetSize(math.max(2, ex - sx), 3)
+        hSeg:SetSize(math.max(2, ex - sx), 2)
         hSeg:SetColorTexture(ar, ag, ab, aa)
 
         aIdx = aIdx + 1
@@ -599,7 +623,7 @@ local function drawGrid(box, className, treeIdx)
         vSeg:ClearAllPoints()
         local botY = y2 + TILE_SIZE * 0.5
         vSeg:SetPoint("TOP", box, "TOPLEFT", x2, y1)
-        vSeg:SetSize(3, math.max(2, y1 - botY))
+        vSeg:SetSize(2, math.max(2, y1 - botY))
         vSeg:SetColorTexture(ar, ag, ab, aa)
       end
     end
@@ -624,25 +648,21 @@ local function drawGrid(box, className, treeIdx)
     b.badge:SetText(cur .. "/" .. maxR)
 
     if cur >= maxR then
-      -- Maxed: bright gold
       if b.icon.SetDesaturated then b.icon:SetDesaturated(false) end
       b.icon:SetVertexColor(1, 1, 1, 1)
       if b.SetBackdropBorderColor then b:SetBackdropBorderColor(0.95, 0.75, 0.25, 1) end
       b.badge:SetTextColor(1.0, 0.82, 0.28)
     elseif cur > 0 then
-      -- Partially invested: emerald green
       if b.icon.SetDesaturated then b.icon:SetDesaturated(false) end
       b.icon:SetVertexColor(1, 1, 1, 1)
       if b.SetBackdropBorderColor then b:SetBackdropBorderColor(0.30, 0.85, 0.45, 1) end
       b.badge:SetTextColor(0.35, 0.90, 0.48)
     elseif avail then
-      -- Unlocked & clickable: muted green border, crisp full-color icon
       if b.icon.SetDesaturated then b.icon:SetDesaturated(false) end
       b.icon:SetVertexColor(0.92, 0.92, 0.92, 1)
       if b.SetBackdropBorderColor then b:SetBackdropBorderColor(0.28, 0.62, 0.36, 0.95) end
       b.badge:SetTextColor(0.70, 0.78, 0.72)
     else
-      -- Locked: desaturated & dim
       if b.icon.SetDesaturated then b.icon:SetDesaturated(true) end
       b.icon:SetVertexColor(0.44, 0.44, 0.44, 0.90)
       if b.SetBackdropBorderColor then b:SetBackdropBorderColor(0.22, 0.24, 0.28, 0.85) end
@@ -650,6 +670,12 @@ local function drawGrid(box, className, treeIdx)
     end
   end
   for i = #tr.talents + 1, #box.tiles do box.tiles[i]:Hide() end
+end
+
+local function drawGrid(wrap, className)
+  for ti = 1, 3 do
+    drawTreePanel(wrap.panels[ti], className, ti)
+  end
 end
 
 ------------------------------------------------------------------------------
@@ -703,8 +729,7 @@ local function render(frame, snap)
     })
   end
 
-  -- 9-Class selector (2 compact rows of 5)
-  ui:Header("Class", isOwn and "your class" or ("browsing " .. activeClass))
+  -- 9-Class selector on ONE compact row across 720px
   local clsBtns = {}
   for _, info in ipairs(CLASSES) do
     local sel = (info.name == activeClass)
@@ -720,54 +745,30 @@ local function render(frame, snap)
       end,
     }
   end
-  ui:Buttons(clsBtns, 5)
+  ui:Buttons(clsBtns, 9)
 
-  -- Interactive 7x4 Talent Tree Viewer & Planner
+  -- All 3 Spec Trees Side-by-Side (7 tiers x 4 columns each)
   local gridData = getTrees(activeClass)
   if gridData and #gridData > 0 then
-    local ti = viewTree[activeClass] or 1
-    if ti < 1 or ti > #gridData then ti = 1 end
-    viewTree[activeClass] = ti
-
-    local treeBtns = {}
-    for i, tr in ipairs(gridData) do
-      local pts = treePoints(activeClass, i)
-      treeBtns[#treeBtns + 1] = {
-        text = tr.name .. " (" .. pts .. ")",
-        color = (i == ti) and "gold" or "grey",
-        tip = "View " .. activeClass .. " " .. tr.name .. " talent tree (" .. pts .. " pts)",
-        onClick = function()
-          viewTree[activeClass] = i
-          refresh()
-        end,
-      }
-    end
-    ui:Buttons(treeBtns, 3)
-
     if not frame.fl_talentGrid then
       frame.fl_talentGrid = createGridWidget(frame)
     end
-    drawGrid(frame.fl_talentGrid, activeClass, ti)
+    drawGrid(frame.fl_talentGrid, activeClass)
     ui:Place(frame.fl_talentGrid, GRID_H)
 
-    -- Planner controls
+    -- Compact single-row planner toolbar
+    local reqLv = draftTotal > 0 and (9 + draftTotal) or 10
     local ctrl = {
-      {
-        text = "Reset Tree",
-        color = "grey",
-        tip = "Clear all points in " .. gridData[ti].name,
-        onClick = function() resetTree(activeClass, ti); refresh() end,
-      },
       {
         text = "Reset All",
         color = "red",
-        tip = "Clear all " .. activeClass .. " planner points",
+        tip = "Clear all " .. activeClass .. " planner points (" .. splitStr .. " · Req Lv " .. reqLv .. ")",
         onClick = function() resetAll(activeClass); refresh() end,
       },
     }
     if isOwn then
       ctrl[#ctrl + 1] = {
-        text = "My Talents",
+        text = "Load My Talents",
         color = "green",
         tip = "Load your character's currently spent talents into the planner",
         onClick = function() loadFromSnap(activeClass, snap); refresh() end,
@@ -775,9 +776,9 @@ local function render(frame, snap)
     end
     if build then
       ctrl[#ctrl + 1] = {
-        text = "Load Build",
+        text = "Load: " .. build.name,
         color = "blue",
-        tip = "Load \"" .. build.name .. "\" core talents into the planner",
+        tip = "Load \"" .. build.name .. "\" (" .. build.split .. ") core talents into all 3 trees",
         onClick = function() loadFromBuild(activeClass, build); refresh() end,
       }
     end

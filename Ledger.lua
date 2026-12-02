@@ -758,7 +758,7 @@ ns.tabs = ns.tabs or {}
 ns.adviceHooks = ns.adviceHooks or {}
 ns.snapshotHooks = ns.snapshotHooks or {}
 ns.C = { GOLD = GOLD, GREEN = GREEN, RED = RED, ORANGE = ORANGE, BLUE = BLUE, GREY = GREY, WHITE = WHITE, PURPLE = "|cffb67ef0" }
-ns.CONTENT_WIDTH = 450
+ns.CONTENT_WIDTH = 720
 
 -- def = { id, title, order, render = function(frame, snap, done) end,
 --         toggle = { label = function() return "text" end, onClick = function() end } (optional) }
@@ -1221,7 +1221,7 @@ local function renderSpells(frame, snap)
     })
   end
 
-  -- 9-Class selector
+  -- 9-Class selector (single compact row across 720px)
   ui:Header("Class", isOwn and "your class" or ("browsing " .. activeName))
   local clsBtns = {}
   for _, sc in ipairs(SPELL_CLASSES) do
@@ -1239,9 +1239,9 @@ local function renderSpells(frame, snap)
       end,
     }
   end
-  ui:Buttons(clsBtns, 5)
+  ui:Buttons(clsBtns, 9)
 
-  -- School/tab filter + base-rank toggle
+  -- School/tab filter + base-rank toggle (single compact row)
   if tabs and #tabs > 0 then
     if spellTabFilter and not tabs[spellTabFilter] then spellTabFilter = nil end
     local fBtns = {
@@ -1266,7 +1266,7 @@ local function renderSpells(frame, snap)
       tip = "Toggle between showing every spell rank or only Rank 1 / base spells",
       onClick = function() spellBaseOnly = not spellBaseOnly; if ns.refreshLedger then ns.refreshLedger() end end,
     }
-    ui:Buttons(fBtns, math.min(4, #fBtns))
+    ui:Buttons(fBtns, math.min(6, #fBtns))
   end
 
   if #list == 0 then
@@ -1437,12 +1437,19 @@ local function classRGB(classFile)
   return UI.THEME.gold[1], UI.THEME.gold[2], UI.THEME.gold[3]
 end
 
+local NAV_GROUPS = {
+  { id = "core",  title = "CORE",         match = function(o) return o < 30 end },
+  { id = "class", title = "CLASS & GEAR", match = function(o) return o >= 30 and o < 55 end },
+  { id = "world", title = "WORLD",        match = function(o) return o >= 55 and o < 85 end },
+  { id = "sys",   title = "SYSTEM",       match = function(o) return o >= 85 end },
+}
+
 local function navButton()
   local b = CreateFrame("Button", nil, win)
-  b:SetSize(130, 24)
+  b:SetSize(136, 20)
   b.sel = b:CreateTexture(nil, "BACKGROUND")
   b.sel:SetAllPoints()
-  UI.SetGradient(b.sel, "HORIZONTAL", UI.THEME.gold[1], UI.THEME.gold[2], UI.THEME.gold[3], 0.22, UI.THEME.gold[1], UI.THEME.gold[2], UI.THEME.gold[3], 0.03)
+  UI.SetGradient(b.sel, "HORIZONTAL", UI.THEME.gold[1], UI.THEME.gold[2], UI.THEME.gold[3], 0.24, UI.THEME.gold[1], UI.THEME.gold[2], UI.THEME.gold[3], 0.03)
   b.bar = b:CreateTexture(nil, "ARTWORK")
   b.bar:SetPoint("TOPLEFT", 0, -2)
   b.bar:SetPoint("BOTTOMLEFT", 0, 2)
@@ -1452,15 +1459,15 @@ local function navButton()
   b.hl:SetAllPoints()
   b.hl:SetColorTexture(1, 1, 1, 0.06)
   b.icon = b:CreateTexture(nil, "ARTWORK")
-  b.icon:SetSize(15, 15)
-  b.icon:SetPoint("LEFT", 10, 0)
+  b.icon:SetSize(13, 13)
+  b.icon:SetPoint("LEFT", 8, 0)
   b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  b.label:SetPoint("LEFT", 31, 0)
+  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.label:SetPoint("LEFT", 26, 0)
   b.label:SetJustifyH("LEFT")
   b.badgeBg = CreateFrame("Frame", nil, b, UI.TEMPLATE)
-  b.badgeBg:SetSize(20, 15)
-  b.badgeBg:SetPoint("RIGHT", -6, 0)
+  b.badgeBg:SetSize(18, 14)
+  b.badgeBg:SetPoint("RIGHT", -5, 0)
   if b.badgeBg.SetBackdrop then
     b.badgeBg:SetBackdrop(UI.BACKDROP)
     b.badgeBg:SetBackdropColor(0.94, 0.32, 0.30, 0.24)
@@ -1480,33 +1487,72 @@ end
 
 local function layoutNav(cur, badges)
   win.nav = win.nav or {}
-  for i, t in ipairs(ns.tabs) do
-    local b = win.nav[i]
-    if not b then
-      b = navButton()
-      b:SetPoint("TOPLEFT", 10, -108 - (i - 1) * 26)
-      win.nav[i] = b
+  win.navHdrs = win.navHdrs or {}
+  local y = -66
+  local btnIdx, hdrIdx = 0, 0
+  for gi, grp in ipairs(NAV_GROUPS) do
+    local items = {}
+    for _, t in ipairs(ns.tabs) do
+      if grp.match(t.order or 99) then items[#items + 1] = t end
     end
-    b.tabId = t.id
-    b.label:SetText(t.title)
-    b.icon:SetTexture(t.icon or ICONS.note)
-    local on = t.id == cur.id
-    b.sel:SetShown(on)
-    b.bar:SetShown(on)
-    if on then b.label:SetTextColor(UI.THEME.gold[1], UI.THEME.gold[2], UI.THEME.gold[3]) else b.label:SetTextColor(0.84, 0.86, 0.90) end
-    local badge = badges[t.id]
-    if badge and badge ~= "" then
-      b.badge:SetText(badge)
-      b.badgeBg:SetWidth(math.max(18, (b.badge:GetStringWidth() or 10) + 10))
-      b.badgeBg:Show()
-    else
-      b.badge:SetText("")
-      b.badgeBg:Hide()
+    if #items > 0 then
+      if hdrIdx > 0 then y = y - 6 end
+      hdrIdx = hdrIdx + 1
+      local hdr = win.navHdrs[hdrIdx]
+      if not hdr then
+        hdr = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        hdr:SetTextColor(0.52, 0.56, 0.63)
+        win.navHdrs[hdrIdx] = hdr
+      end
+      hdr:ClearAllPoints()
+      hdr:SetPoint("TOPLEFT", 12, y)
+      hdr:SetText(grp.title)
+      hdr:Show()
+      y = y - 16
+      for _, t in ipairs(items) do
+        btnIdx = btnIdx + 1
+        local b = win.nav[btnIdx]
+        if not b then
+          b = navButton()
+          win.nav[btnIdx] = b
+        end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", 6, y)
+        b.tabId = t.id
+        b.label:SetText(t.title)
+        b.icon:SetTexture(t.icon or ICONS.note)
+        local on = t.id == cur.id
+        b.sel:SetShown(on)
+        b.bar:SetShown(on)
+        if on then b.label:SetTextColor(UI.THEME.gold[1], UI.THEME.gold[2], UI.THEME.gold[3]) else b.label:SetTextColor(0.84, 0.86, 0.90) end
+        local badge = badges[t.id]
+        if badge and badge ~= "" then
+          b.badge:SetText(badge)
+          b.badgeBg:SetWidth(math.max(16, (b.badge:GetStringWidth() or 10) + 8))
+          b.badgeBg:Show()
+        else
+          b.badge:SetText("")
+          b.badgeBg:Hide()
+        end
+        b:Show()
+        y = y - 21
+      end
     end
-    b:Show()
   end
-  for i = #ns.tabs + 1, #win.nav do win.nav[i]:Hide() end
+  for i = btnIdx + 1, #win.nav do win.nav[i]:Hide() end
+  for i = hdrIdx + 1, #win.navHdrs do win.navHdrs[i]:Hide() end
 end
+
+local function applyWindowScale(sc)
+  ForeverLedgerDB = ForeverLedgerDB or {}
+  sc = math.max(0.70, math.min(1.15, math.floor((sc or 0.90) * 20 + 0.5) / 20))
+  ForeverLedgerDB.uiScale = sc
+  if win then
+    win:SetScale(sc)
+    if win.scaleLabel then win.scaleLabel:SetText(math.floor(sc * 100 + 0.5) .. "%") end
+  end
+end
+ns.setLedgerScale = applyWindowScale
 
 function ns.refreshLedger()
   if not win or not win:IsShown() then return end
@@ -1520,12 +1566,12 @@ function ns.refreshLedger()
     win.portraitFrame:SetBackdropBorderColor(cr, cg, cb, 0.75)
   end
   if win.heroGlow then
-    UI.SetGradient(win.heroGlow, "HORIZONTAL", cr, cg, cb, 0.16, cr, cg, cb, 0.0)
+    UI.SetGradient(win.heroGlow, "HORIZONTAL", cr, cg, cb, 0.14, cr, cg, cb, 0.0)
   end
   win.name:SetText(snap.name or "")
   win.name:SetTextColor(cr, cg, cb)
   local spec = ns.talentIdeas(snap, 0)
-  win.sub:SetText(string.format("Level %d %s %s%s", snap.level or 0, snap.race or "", snap.class or "", spec and ("  -  " .. spec) or ""))
+  win.sub:SetText(string.format("Lv %d %s %s%s", snap.level or 0, snap.race or "", snap.class or "", spec and ("  -  " .. spec) or ""))
   local coins = (GetCoinTextureString and safe(GetCoinTextureString, snap.money or 0)) or ns.money(snap.money or 0)
   win.gold:SetText(coins)
   local maxXP = snap.xpMax or 0
@@ -1551,7 +1597,7 @@ function ns.refreshLedger()
     win.xpText:SetText("Max level")
   else
     local readyBit = readyXP > 0 and ("  -  +" .. readyXP .. " ready" .. (willDing and " (DING!)" or "")) or ""
-    win.xpText:SetText(string.format("%d%%  -  %s XP to level %d%s%s", math.floor(pct * 100), maxXP - (snap.xp or 0), (snap.level or 0) + 1,
+    win.xpText:SetText(string.format("%d%%  -  %s XP to %d%s%s", math.floor(pct * 100), maxXP - (snap.xp or 0), (snap.level or 0) + 1,
       readyBit,
       (snap.rested or 0) > 0 and ("  -  " .. snap.rested .. " rested") or ""))
   end
@@ -1567,10 +1613,12 @@ function ns.refreshLedger()
   if not cur.frame then
     cur.frame = CreateFrame("Frame", nil, win.scroll)
     cur.frame:SetSize(ns.CONTENT_WIDTH, 10)
+  else
+    cur.frame:SetWidth(ns.CONTENT_WIDTH)
   end
   cur.frame:Show()
   win.scroll:SetScrollChild(cur.frame)
-  win.tabTitle:SetText(cur.title)
+  if win.tabTitle then win.tabTitle:SetText(cur.title) end
 
   if cur.toggle then
     win.tabToggle.onClick = cur.toggle.onClick
@@ -1593,67 +1641,69 @@ end
 local function buildWindow()
   local T = UI.THEME
   win = CreateFrame("Frame", "ForeverLedgerWindow", UIParent, UI.TEMPLATE)
-  win:SetSize(664, 608)
-  win:SetPoint("CENTER", -150, 40)
+  win:SetSize(920, 620)
+  win:SetPoint("CENTER", 0, 20)
   win:SetFrameStrata("HIGH")
   win:SetMovable(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving)
   win:SetScript("OnDragStop", win.StopMovingOrSizing)
   win:SetClampedToScreen(true)
-  UI.StyleWindow(win, { headerHeight = 98 })
+  UI.StyleWindow(win, { headerHeight = 58 })
 
-  -- Title bar
-  local tIcon = win:CreateTexture(nil, "ARTWORK")
-  tIcon:SetSize(15, 15)
-  tIcon:SetPoint("TOPLEFT", 12, -7)
-  tIcon:SetTexture(ICONS.book)
-  tIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  win.TitleText = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  win.TitleText:SetPoint("LEFT", tIcon, "RIGHT", 6, 0)
-  win.TitleText:SetTextColor(T.gold[1], T.gold[2], T.gold[3])
-  win.TitleText:SetText("Forever Ledger")
-  local ver = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  ver:SetPoint("LEFT", win.TitleText, "RIGHT", 6, 0)
-  ver:SetTextColor(0.50, 0.53, 0.58)
-  ver:SetText("v" .. (ns.VERSION or ""))
-  local close = UI.MakeCloseButton(win)
-  close:SetPoint("TOPRIGHT", -5, -4)
-
-  local titleRule = win:CreateTexture(nil, "ARTWORK")
-  titleRule:SetPoint("TOPLEFT", 1, -27)
-  titleRule:SetPoint("TOPRIGHT", -1, -27)
-  titleRule:SetHeight(1)
-  titleRule:SetColorTexture(T.border[1], T.border[2], T.border[3], 0.65)
-
-  -- Hero character banner + framed portrait
+  -- Compact combined header strip (portrait + name/spec + gold + scale + close)
   win.heroGlow = win:CreateTexture(nil, "BACKGROUND", nil, 2)
-  win.heroGlow:SetPoint("TOPLEFT", 1, -28)
-  win.heroGlow:SetPoint("TOPRIGHT", -1, -28)
-  win.heroGlow:SetHeight(52)
+  win.heroGlow:SetPoint("TOPLEFT", 1, -1)
+  win.heroGlow:SetPoint("TOPRIGHT", -1, -1)
+  win.heroGlow:SetHeight(42)
 
   win.portraitFrame = CreateFrame("Frame", nil, win, UI.TEMPLATE)
-  win.portraitFrame:SetSize(44, 44)
-  win.portraitFrame:SetPoint("TOPLEFT", 14, -32)
+  win.portraitFrame:SetSize(30, 30)
+  win.portraitFrame:SetPoint("TOPLEFT", 10, -6)
   if win.portraitFrame.SetBackdrop then
     win.portraitFrame:SetBackdrop(UI.BACKDROP)
     win.portraitFrame:SetBackdropColor(0.04, 0.04, 0.06, 1)
     win.portraitFrame:SetBackdropBorderColor(T.gold[1], T.gold[2], T.gold[3], 0.75)
   end
   win.portrait = win.portraitFrame:CreateTexture(nil, "ARTWORK")
-  win.portrait:SetPoint("TOPLEFT", 2, -2)
-  win.portrait:SetPoint("BOTTOMRIGHT", -2, 2)
+  win.portrait:SetPoint("TOPLEFT", 1, -1)
+  win.portrait:SetPoint("BOTTOMRIGHT", -1, 1)
 
-  win.name = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  win.name:SetPoint("TOPLEFT", 68, -35)
+  win.name = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  win.name:SetPoint("TOPLEFT", 48, -7)
   win.sub = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  win.sub:SetPoint("TOPLEFT", 68, -56)
+  win.sub:SetPoint("TOPLEFT", 48, -22)
   win.sub:SetTextColor(0.74, 0.77, 0.82)
-  win.gold = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  win.gold:SetPoint("TOPRIGHT", -16, -42)
 
-  -- Framed 20-segment XP bar with rested overlay
+  local close = UI.MakeCloseButton(win)
+  close:SetPoint("TOPRIGHT", -6, -10)
+
+  -- Built-in UI scale controls (- 90% +)
+  local scPlus = UI.MakeButton(win, 20, 20, "+", { tipAnchor = "ANCHOR_BOTTOM" })
+  scPlus:SetPoint("RIGHT", close, "LEFT", -8, 0)
+  scPlus.tip = "Increase Ledger window scale (+5%)"
+  scPlus:SetScript("OnClick", function()
+    applyWindowScale(((ForeverLedgerDB and ForeverLedgerDB.uiScale) or 0.90) + 0.05)
+  end)
+
+  win.scaleLabel = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  win.scaleLabel:SetWidth(34)
+  win.scaleLabel:SetJustifyH("CENTER")
+  win.scaleLabel:SetPoint("RIGHT", scPlus, "LEFT", -2, 0)
+  win.scaleLabel:SetTextColor(0.68, 0.72, 0.78)
+
+  local scMinus = UI.MakeButton(win, 20, 20, "-", { tipAnchor = "ANCHOR_BOTTOM" })
+  scMinus:SetPoint("RIGHT", win.scaleLabel, "LEFT", -2, 0)
+  scMinus.tip = "Decrease Ledger window scale (-5%)"
+  scMinus:SetScript("OnClick", function()
+    applyWindowScale(((ForeverLedgerDB and ForeverLedgerDB.uiScale) or 0.90) - 0.05)
+  end)
+
+  win.gold = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  win.gold:SetPoint("RIGHT", scMinus, "LEFT", -14, 0)
+
+  -- Slim 12px full-width XP bar with rested & ready-quest overlays
   local xpTrack = CreateFrame("Frame", nil, win, UI.TEMPLATE)
-  xpTrack:SetPoint("TOPLEFT", 14, -82); xpTrack:SetPoint("TOPRIGHT", -14, -82); xpTrack:SetHeight(16)
+  xpTrack:SetPoint("TOPLEFT", 10, -43); xpTrack:SetPoint("TOPRIGHT", -10, -43); xpTrack:SetHeight(12)
   if xpTrack.SetBackdrop then
     xpTrack:SetBackdrop(UI.BACKDROP)
     xpTrack:SetBackdropColor(T.inset[1], T.inset[2], T.inset[3], 0.96)
@@ -1675,72 +1725,75 @@ local function buildWindow()
   win.xp:SetStatusBarColor(0.56, 0.24, 0.78, 0.92)
   win.xp:SetMinMaxValues(0, 1)
   local xpSheen = win.xp:CreateTexture(nil, "ARTWORK")
-  xpSheen:SetPoint("TOPLEFT", 0, 0); xpSheen:SetPoint("TOPRIGHT", 0, 0); xpSheen:SetHeight(6)
+  xpSheen:SetPoint("TOPLEFT", 0, 0); xpSheen:SetPoint("TOPRIGHT", 0, 0); xpSheen:SetHeight(4)
   UI.SetGradient(xpSheen, "VERTICAL", 1, 1, 1, 0.0, 1, 1, 1, 0.16)
-  -- Subtle 5% segment ticks like WoW's main XP bar
-  local barW = 634
+  local barW = 898
   for i = 1, 19 do
     local tick = win.xp:CreateTexture(nil, "OVERLAY")
-    tick:SetSize(1, i % 5 == 0 and 14 or 8)
+    tick:SetSize(1, i % 5 == 0 and 10 or 6)
     tick:SetPoint("BOTTOMLEFT", math.floor(barW * i / 20), 0)
-    tick:SetColorTexture(0, 0, 0, i % 5 == 0 and 0.42 or 0.22)
+    tick:SetColorTexture(0, 0, 0, i % 5 == 0 and 0.40 or 0.20)
   end
   win.xpText = win.xp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   win.xpText:SetPoint("CENTER", 0, 0)
 
   local bodyRule = win:CreateTexture(nil, "ARTWORK")
-  bodyRule:SetPoint("TOPLEFT", 1, -103)
-  bodyRule:SetPoint("TOPRIGHT", -1, -103)
+  bodyRule:SetPoint("TOPLEFT", 1, -58)
+  bodyRule:SetPoint("TOPRIGHT", -1, -58)
   bodyRule:SetHeight(1)
   bodyRule:SetColorTexture(T.border[1], T.border[2], T.border[3], 0.70)
 
-  -- Recessed sidebar panel + vertical divider
+  -- Recessed grouped sidebar + vertical divider
   win.navBg = win:CreateTexture(nil, "BACKGROUND", nil, 1)
-  win.navBg:SetPoint("TOPLEFT", 1, -104)
-  win.navBg:SetPoint("BOTTOMLEFT", 1, 40)
-  win.navBg:SetWidth(144)
+  win.navBg:SetPoint("TOPLEFT", 1, -59)
+  win.navBg:SetPoint("BOTTOMLEFT", 1, 32)
+  win.navBg:SetWidth(148)
   win.navBg:SetColorTexture(T.sidebar[1], T.sidebar[2], T.sidebar[3], T.sidebar[4])
   local navDiv = win:CreateTexture(nil, "ARTWORK")
-  navDiv:SetPoint("TOPLEFT", 145, -104)
-  navDiv:SetPoint("BOTTOMLEFT", 145, 40)
+  navDiv:SetPoint("TOPLEFT", 149, -59)
+  navDiv:SetPoint("BOTTOMLEFT", 149, 32)
   navDiv:SetWidth(1)
   navDiv:SetColorTexture(T.border[1], T.border[2], T.border[3], 0.70)
 
-  -- Content area: tab title + scroll frame
-  win.tabTitle = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  win.tabTitle:SetPoint("TOPLEFT", 160, -111)
-  win.tabTitle:SetTextColor(T.gold[1], T.gold[2], T.gold[3])
+  -- Spacious content scroll area (720px content width x 516px height)
   win.scroll = CreateFrame("ScrollFrame", "ForeverLedgerWindowScroll", win, "UIPanelScrollFrameTemplate")
-  win.scroll:SetPoint("TOPLEFT", 158, -135)
-  win.scroll:SetPoint("BOTTOMRIGHT", -32, 46)
+  win.scroll:SetPoint("TOPLEFT", 162, -66)
+  win.scroll:SetPoint("BOTTOMRIGHT", -32, 38)
 
-  -- Footer bar
+  -- Slim 32px footer bar
   local footDiv = win:CreateTexture(nil, "ARTWORK")
-  footDiv:SetPoint("BOTTOMLEFT", 1, 40)
-  footDiv:SetPoint("BOTTOMRIGHT", -1, 40)
+  footDiv:SetPoint("BOTTOMLEFT", 1, 32)
+  footDiv:SetPoint("BOTTOMRIGHT", -1, 32)
   footDiv:SetHeight(1)
   footDiv:SetColorTexture(T.border[1], T.border[2], T.border[3], 0.70)
   local footBg = win:CreateTexture(nil, "BACKGROUND", nil, 1)
   footBg:SetPoint("BOTTOMLEFT", 1, 1)
   footBg:SetPoint("BOTTOMRIGHT", -1, 1)
-  footBg:SetHeight(39)
+  footBg:SetHeight(31)
   footBg:SetColorTexture(T.sidebar[1], T.sidebar[2], T.sidebar[3], 0.90)
 
+  local footBrand = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  footBrand:SetPoint("BOTTOMLEFT", 12, 10)
+  footBrand:SetTextColor(0.46, 0.50, 0.56)
+  footBrand:SetText("Forever Ledger v" .. (ns.VERSION or ""))
+
   if ns.WEBSITE then
-    local copy = UI.MakeButton(win, 148, 24, "Copy for website")
-    copy:SetPoint("BOTTOMLEFT", 12, 8)
+    local copy = UI.MakeButton(win, 136, 22, "Copy for website")
+    copy:SetPoint("LEFT", footBrand, "RIGHT", 12, 0)
     copy:SetScript("OnClick", function() ns.showExport() end)
   end
-  local refresh = UI.MakeButton(win, 92, 24, "Refresh")
-  refresh:SetPoint("BOTTOMRIGHT", -12, 8)
+  local refresh = UI.MakeButton(win, 82, 22, "Refresh")
+  refresh:SetPoint("BOTTOMRIGHT", -10, 5)
   refresh:SetScript("OnClick", function() UI.PlaySound("IG_MAINMENU_OPTION_CHECKBOX_ON"); ns.refreshLedger() end)
-  win.tabToggle = UI.MakeButton(win, 134, 24, "")
+  win.tabToggle = UI.MakeButton(win, 124, 22, "")
   win.tabToggle:SetPoint("BOTTOMRIGHT", refresh, "BOTTOMLEFT", -6, 0)
   win.tabToggle:SetScript("OnClick", function(self)
     UI.PlaySound("IG_MAINMENU_OPTION_CHECKBOX_ON")
     if self.onClick then self.onClick() end
     ns.refreshLedger()
   end)
+
+  applyWindowScale((ForeverLedgerDB and ForeverLedgerDB.uiScale) or 0.90)
 
   win:Hide()
   win:SetScript("OnShow", function() UI.PlaySound("IG_QUEST_LOG_OPEN"); ns.refreshLedger() end)

@@ -332,13 +332,13 @@ end
 
 function Builder:Header(text, right)
   self.kvIdx = 0
-  if self.y < -2 then self.y = self.y - 10 end
+  if self.y < -2 then self.y = self.y - 7 end
   local h = take(self, "header", newHeader)
-  h:SetSize(width(), 24)
+  h:SetSize(width(), 20)
   h:SetPoint("TOPLEFT", 0, self.y)
   h.text:SetText(text or "")
   h.right:SetText(right or "")
-  self.y = self.y - 30
+  self.y = self.y - 24
   return h
 end
 
@@ -349,11 +349,11 @@ local function newStat(f)
   t.accent:SetPoint("TOPLEFT", 1, -1)
   t.accent:SetPoint("TOPRIGHT", -1, -1)
   t.accent:SetHeight(2)
-  t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  t.value:SetPoint("TOPLEFT", 9, -8)
+  t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  t.value:SetPoint("TOPLEFT", 8, -7)
   t.value:SetJustifyH("LEFT")
   t.label = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  t.label:SetPoint("BOTTOMLEFT", 9, 6)
+  t.label:SetPoint("BOTTOMLEFT", 8, 5)
   t.label:SetJustifyH("LEFT")
   t.label:SetTextColor(0.64, 0.67, 0.72)
   hoverAndTooltip(t, true)
@@ -367,7 +367,7 @@ function Builder:Stats(list)
   local w = (width() - gap * (n - 1)) / n
   for i, s in ipairs(list) do
     local t = take(self, "stat", newStat)
-    t:SetSize(w, 48)
+    t:SetSize(w, 40)
     t:SetPoint("TOPLEFT", (i - 1) * (w + gap), self.y)
     t.value:SetText(s.value ~= nil and tostring(s.value) or "-")
     local c = col(s.color, "white")
@@ -377,7 +377,7 @@ function Builder:Stats(list)
     t.label:SetWidth(w - 14)
     t.tooltip = s.tooltip
   end
-  self.y = self.y - 54
+  self.y = self.y - 45
 end
 
 -- Card: framed icon, coloured stripe, title, wrapped subtitle, pill tag, right text, optional flat button
@@ -389,7 +389,7 @@ local function newCard(f)
   c.stripe:SetWidth(3)
 
   c.iconFrame = CreateFrame("Frame", nil, c, TEMPLATE)
-  c.iconFrame:SetSize(30, 30)
+  c.iconFrame:SetSize(26, 26)
   if c.iconFrame.SetBackdrop then
     c.iconFrame:SetBackdrop(BACKDROP)
     c.iconFrame:SetBackdropColor(0.04, 0.04, 0.06, 1)
@@ -436,14 +436,14 @@ function Builder:Card(o)
   if o.icon then
     c.icon:SetTexture(o.icon)
     c.iconFrame:ClearAllPoints()
-    c.iconFrame:SetPoint("TOPLEFT", 10, -7)
+    c.iconFrame:SetPoint("TOPLEFT", 9, -6)
     c.icon:SetDesaturated(o.dim and true or false)
     if c.iconFrame.SetBackdropBorderColor then
       if stripe and not o.dim then c.iconFrame:SetBackdropBorderColor(stripe[1], stripe[2], stripe[3], 0.55)
       else c.iconFrame:SetBackdropBorderColor(0.32, 0.34, 0.40, 0.85) end
     end
     c.iconFrame:Show()
-    x = 48
+    x = 42
   else
     c.iconFrame:Hide()
   end
@@ -507,12 +507,12 @@ function Builder:Card(o)
   else
     c.sub:Hide()
   end
-  h = math.max(h + 8, o.icon and 44 or 32)
+  h = math.max(h + 6, o.icon and 38 or 28)
   c:SetAlpha(o.dim and 0.72 or 1)
   c.tooltip = o.tooltip
   c:SetHeight(h)
   c:SetPoint("TOPLEFT", 0, self.y)
-  self.y = self.y - h - 5
+  self.y = self.y - h - 4
   return c
 end
 
@@ -680,7 +680,7 @@ end
 
 -- Grid of sleek flat buttons: ui:Buttons({ { text = "Wave", tip = "...", onClick = fn, onRightClick = fn, color = "gold" } }, 4)
 local function newGridButton(f)
-  local b = UI.MakeButton(f, nil, 24, nil, { tipAnchor = "ANCHOR_TOP" })
+  local b = UI.MakeButton(f, nil, 22, nil, { tipAnchor = "ANCHOR_TOP" })
   if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
   b:SetScript("OnClick", function(self, mouse)
     if mouse == "RightButton" then
@@ -692,7 +692,7 @@ end
 
 function Builder:Buttons(list, cols)
   cols = cols or 4
-  local gap, h = 5, 24
+  local gap, h = 4, 22
   local w = math.floor((width() - (cols - 1) * gap) / cols)
   for i, o in ipairs(list or {}) do
     local b = take(self, "gridbutton", newGridButton)
