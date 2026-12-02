@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.0
+
+- **All-Class Talent Viewer & Point Planner** (`Modules/Talents.lua`, `TalentData.lua`): Added a 9-class selector and interactive 7-tier × 4-column Obsidian & Gold talent tree viewer for every WoW: Forever class (467 talents with icons, prerequisite connectors, and full rank-by-rank tooltips). Left-click to allocate, Shift-click to max, right-click to remove (enforcing 51-point cap, 5-points-per-tier unlocks, and prerequisites), plus **Reset Tree**, **Reset All**, **My Talents**, **Load Build**, and `/talents [class]`.
+- **All-Class Spell Viewer** (`Ledger.lua`): Added a 9-class selector, school/tree filter, and **All ranks / Base only** toggle to the Spells tab (plus `/spells [class]`) so you can browse every class's Forever spells, training levels, costs, and live WoW tooltips while keeping full live trainer tracking for your own character.
+- **Custom Gold Goal** (`Modules/Gold.lua`): Added custom gold goal amount & optional goal name inputs (plus `/goldgoal <amount> [name]` and `/goldgoal reset`), larger quick-nudge buttons (`-100g/-10g/+10g/+100g`), live progress bar & ETA, and Next moves advice integration.
+
 ## 2.9.0
 
 - **HUD Player Mana Cost Shadow** (`Modules/HUD.lua`): Added a secret-value-safe deducted mana shadow (reverse-fill overlay + crisp cut line) on the Obsidian & Gold Player unit frame showing the mana cost of the spell you are currently casting, with mana numbers kept readable on top and clean handling of mid-cast regen, max-mana changes, free procs, channels, shapeshifts, and portrait resizes.

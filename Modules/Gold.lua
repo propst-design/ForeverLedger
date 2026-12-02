@@ -10,7 +10,7 @@ local M = {}
 ns.Gold = M
 
 local MOUNT = (ns.FOREVER and ns.FOREVER.mount) or {}
-local DEFAULT_GOAL, GOAL_LEVEL, MAX_GOAL = MOUNT.costCopper or 1000000, MOUNT.level or 40, 50000000   -- Forever riding cost (100g, mount included)
+local DEFAULT_GOAL, GOAL_LEVEL, MAX_GOAL = MOUNT.costCopper or 1000000, MOUNT.level or 40, 9999990000 -- Forever riding cost (100g) up to 999,999g
 local CLOTH = { [2589] = "Linen", [2592] = "Wool", [4306] = "Silk", [4338] = "Mageweave", [14047] = "Runecloth", [14256] = "Felcloth" }
 local ENCHANT_MATS = { [10940] = 1, [11083] = 1, [11137] = 1, [11176] = 1, [16204] = 1,               -- dusts
   [10938] = 1, [10939] = 1, [10998] = 1, [11082] = 1, [11134] = 1, [11135] = 1, [11174] = 1, [11175] = 1, -- essences
@@ -131,8 +131,19 @@ end
 function M.plan(snap)
   local g = goldStore()
   local L = snap.level or 1
-  local p = { goal = g.goal, goalLevel = GOAL_LEVEL, money = snap.money or 0 }
-  if L < GOAL_LEVEL then p.train, p.trainCount = M.trainingTo(snap, GOAL_LEVEL) else p.train, p.trainCount = 0, 0 end
+  local isCustom = (g.goalName and g.goalName ~= "") or (g.goal ~= DEFAULT_GOAL)
+  local p = {
+    goal = g.goal,
+    goalName = (g.goalName and g.goalName ~= "") and g.goalName or nil,
+    isCustom = isCustom,
+    goalLevel = GOAL_LEVEL,
+    money = snap.money or 0,
+  }
+  if not isCustom and L < GOAL_LEVEL then
+    p.train, p.trainCount = M.trainingTo(snap, GOAL_LEVEL)
+  else
+    p.train, p.trainCount = 0, 0
+  end
   p.need = p.goal + p.train
   p.short = math.max(0, p.need - p.money)
   p.levels = math.max(0, GOAL_LEVEL - L)
@@ -144,38 +155,128 @@ end
 ------------------------------------------------------------------------------
 -- Tab
 ------------------------------------------------------------------------------
-local function setGoal(v)
-  goldStore().goal = math.max(0, math.min(MAX_GOAL, v))
+local function setGoal(v, name)
+  local g = goldStore()
+  g.goal = math.max(0, math.min(MAX_GOAL, math.floor(v or 0)))
+  if name ~= nil then
+    local trimmed = tostring(name):match("^%s*(.-)%s*$")
+    g.goalName = trimmed ~= "" and trimmed or nil
+  end
+  ns.RefreshIfShowing("gold")
+end
+M.setGoal = setGoal
+
+local function resetGoal()
+  local g = goldStore()
+  g.goal = DEFAULT_GOAL
+  g.goalName = nil
   ns.RefreshIfShowing("gold")
 end
 
 local BUTTONS = {
-  { "-10g", function(g) return g - 100000 end }, { "-1g", function(g) return g - 10000 end },
-  { "+1g", function(g) return g + 10000 end }, { "+10g", function(g) return g + 100000 end },
-  { "Reset " .. math.floor(DEFAULT_GOAL / 10000) .. "g", function() return DEFAULT_GOAL end },
+  { "-100g", function(g) return g - 1000000 end },
+  { "-10g",  function(g) return g - 100000 end },
+  { "+10g",  function(g) return g + 100000 end },
+  { "+100g", function(g) return g + 1000000 end },
+  { "Reset " .. math.floor(DEFAULT_GOAL / 10000) .. "g", function() return DEFAULT_GOAL end, true },
 }
 local ICONS = ns.UI and ns.UI.ICONS or {}
 local ROW_H = 22
+local CUSTOM_H = 26
 
--- Goal buttons: created once on the tab frame, placed into the flow by ui:Place each render
+local function makeInputBox(parent, w, h, maxChars, numeric)
+  local UI = ns.UI
+  local T = UI and UI.THEME
+  local box = CreateFrame("Frame", nil, parent, UI and UI.TEMPLATE)
+  box:SetSize(w, h)
+  if box.SetBackdrop and UI then
+    box:SetBackdrop(UI.BACKDROP)
+    box:SetBackdropColor(T.inset[1], T.inset[2], T.inset[3], T.inset[4])
+    box:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], T.border[4])
+  end
+  local eb = CreateFrame("EditBox", nil, box)
+  eb:SetPoint("TOPLEFT", 6, -3)
+  eb:SetPoint("BOTTOMRIGHT", -6, 3)
+  eb:SetFontObject(ChatFontNormal)
+  eb:SetAutoFocus(false)
+  eb:SetMaxLetters(maxChars or 32)
+  if numeric and eb.SetNumeric then eb:SetNumeric(true) end
+  eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  box:EnableMouse(true)
+  box:SetScript("OnMouseDown", function() eb:SetFocus() end)
+  box.edit = eb
+  return box, eb
+end
+
+-- Goal controls: custom amount + label input row + quick nudge buttons (created once per tab frame)
 local function buildWidgets(frame)
   if frame.fl_goldRow then return end
+  local w = ns.CONTENT_WIDTH or 450
+
+  -- Custom gold goal input row: [Amount (g)] [Label (optional)] [Set Goal]
+  local crow = CreateFrame("Frame", nil, frame)
+  crow:SetSize(w, CUSTOM_H)
+
+  local amtLabel = crow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  amtLabel:SetPoint("LEFT", 4, 0)
+  amtLabel:SetText("Custom:")
+
+  local amtBox, amtEdit = makeInputBox(crow, 72, 22, 7, false)
+  amtBox:SetPoint("LEFT", amtLabel, "RIGHT", 6, 0)
+
+  local gUnit = crow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  gUnit:SetPoint("LEFT", amtBox, "RIGHT", 3, 0)
+  gUnit:SetText(C.GOLD .. "g|r")
+
+  local nameBox, nameEdit = makeInputBox(crow, w - 220, 22, 40, false)
+  nameBox:SetPoint("LEFT", gUnit, "RIGHT", 8, 0)
+
+  local setBtn = (ns.UI and ns.UI.MakeButton) and ns.UI.MakeButton(crow, 68, 22, "Set Goal", { tipAnchor = "ANCHOR_TOP" })
+    or CreateFrame("Button", nil, crow, "UIPanelButtonTemplate")
+  setBtn:SetPoint("LEFT", nameBox, "RIGHT", 6, 0)
+  setBtn.tip = "Set a custom gold goal (amount in gold + optional goal name)"
+
+  local function applyCustom()
+    local raw = (amtEdit:GetText() or ""):gsub("[^%d%.]", "")
+    local num = tonumber(raw)
+    local label = nameEdit:GetText() or ""
+    if not num or num < 0 then
+      if ns.say then ns.say("Enter a gold amount (e.g. 250 or 1000).") end
+      return
+    end
+    setGoal(math.floor(num * 10000 + 0.5), label)
+    if ns.UI and ns.UI.PlaySound then ns.UI.PlaySound("IG_MAINMENU_OPTION_CHECKBOX_ON") end
+    amtEdit:ClearFocus()
+    nameEdit:ClearFocus()
+  end
+
+  setBtn:SetScript("OnClick", applyCustom)
+  amtEdit:SetScript("OnEnterPressed", applyCustom)
+  nameEdit:SetScript("OnEnterPressed", applyCustom)
+
+  frame.fl_customGoalRow = crow
+  frame.fl_customGoalAmt = amtEdit
+  frame.fl_customGoalName = nameEdit
+
+  -- Quick nudge buttons row
   local row = CreateFrame("Frame", nil, frame)
-  row:SetSize(ns.CONTENT_WIDTH or 450, ROW_H)
+  row:SetSize(w, ROW_H)
   local label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   label:SetPoint("LEFT", 4, 0)
-  label:SetText("Change goal:")
+  label:SetText("Quick nudge:")
   local x = 80
   frame.fl_goldBtns = {}
   for i, def in ipairs(BUTTONS) do
-    local w = i == #BUTTONS and 80 or 48
-    local b = (ns.UI and ns.UI.MakeButton) and ns.UI.MakeButton(row, w, 20, def[1])
+    local bw = i == #BUTTONS and 84 or 52
+    local b = (ns.UI and ns.UI.MakeButton) and ns.UI.MakeButton(row, bw, 20, def[1])
       or CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    b:SetSize(w, 20)
+    b:SetSize(bw, 20)
     b:SetPoint("LEFT", x, 0)
     b:SetText(def[1])
-    b:SetScript("OnClick", function() setGoal(def[2](goldStore().goal)) end)
-    x = x + w + 4
+    b:SetScript("OnClick", function()
+      if def[3] then resetGoal() else setGoal(def[2](goldStore().goal)) end
+    end)
+    x = x + bw + 4
     frame.fl_goldBtns[i] = b
   end
   frame.fl_goldRow = row
@@ -193,23 +294,51 @@ local function render(frame, snap)
   local ui = ns.UI.Begin(frame)
   local p = M.plan(snap)
   local pct = p.goal > 0 and math.min(1, p.money / p.goal) or 1
+  local goalTitle = p.goalName or (p.isCustom and "Custom gold goal" or "Mount fund")
 
-  ui:Stats({
-    { label = "You have", value = ns.money(p.money), color = "gold" },
-    { label = "Need by " .. p.goalLevel, value = ns.money(p.need), color = "white",
-      tooltip = "Mount " .. ns.money(p.goal) .. " + class training " .. ns.money(p.train) },
-    { label = "Still to save", value = p.short > 0 and ns.money(p.short) or "Covered",
-      color = p.short > 0 and "orange" or "green" },
-    { label = "Per level", value = (p.short > 0 and p.levels > 0) and ns.money(math.ceil(p.short / p.levels)) or "-",
-      color = "blue", tooltip = p.levels > 0 and ("Over the next " .. p.levels .. " levels") or nil },
+  -- Keep input boxes synced when not actively focused
+  if frame.fl_customGoalAmt and (not frame.fl_customGoalAmt.HasFocus or not frame.fl_customGoalAmt:HasFocus()) then
+    local gVal = p.goal / 10000
+    frame.fl_customGoalAmt:SetText(gVal == math.floor(gVal) and tostring(math.floor(gVal)) or string.format("%.1f", gVal))
+  end
+  if frame.fl_customGoalName and (not frame.fl_customGoalName.HasFocus or not frame.fl_customGoalName:HasFocus()) then
+    frame.fl_customGoalName:SetText(p.goalName or "")
+  end
+
+  if p.isCustom then
+    ui:Stats({
+      { label = "You have", value = ns.money(p.money), color = "gold" },
+      { label = "Goal", value = ns.money(p.goal), color = "white", tooltip = goalTitle },
+      { label = "Still to save", value = p.short > 0 and ns.money(p.short) or "Reached!",
+        color = p.short > 0 and "orange" or "green" },
+      { label = "Progress", value = math.floor(pct * 100) .. "%",
+        color = pct >= 1 and "green" or "blue" },
+    })
+  else
+    ui:Stats({
+      { label = "You have", value = ns.money(p.money), color = "gold" },
+      { label = "Need by " .. p.goalLevel, value = ns.money(p.need), color = "white",
+        tooltip = "Mount " .. ns.money(p.goal) .. " + class training " .. ns.money(p.train) },
+      { label = "Still to save", value = p.short > 0 and ns.money(p.short) or "Covered",
+        color = p.short > 0 and "orange" or "green" },
+      { label = "Per level", value = (p.short > 0 and p.levels > 0) and ns.money(math.ceil(p.short / p.levels)) or "-",
+        color = "blue", tooltip = p.levels > 0 and ("Over the next " .. p.levels .. " levels") or nil },
+    })
+  end
+
+  -- Gold goal section
+  local subHdr = p.isCustom and ("goal " .. ns.money(p.goal)) or ("goal " .. ns.money(p.goal) .. " by level " .. p.goalLevel)
+  ui:Header(goalTitle, subHdr)
+  ui:Bar({
+    label = "Saved toward " .. goalTitle,
+    value = p.money,
+    max = p.goal > 0 and p.goal or 1,
+    text = ns.money(p.money) .. " / " .. ns.money(p.goal) .. "  (" .. math.floor(pct * 100) .. "%)",
+    color = pct >= 1 and "green" or "gold",
   })
-
-  -- Mount fund
-  ui:Header("Mount fund", "goal " .. ns.money(p.goal) .. " by level " .. p.goalLevel)
-  ui:Bar({ label = "Saved toward the mount", value = p.money, max = p.goal > 0 and p.goal or 1,
-    text = ns.money(p.money) .. " / " .. ns.money(p.goal) .. "  (" .. math.floor(pct * 100) .. "%)", color = "gold" })
+  ui:Place(frame.fl_customGoalRow, CUSTOM_H)
   ui:Place(frame.fl_goldRow, ROW_H)
-  if p.levels > 0 then
+  if not p.isCustom and p.levels > 0 then
     ui:KV("Class training to " .. p.goalLevel, ns.money(p.train) .. "  (" .. p.trainCount .. " ranks)")
     ui:KV("Gold needed by " .. p.goalLevel .. " (mount + training)", ns.money(p.need), "gold")
   end
@@ -220,9 +349,9 @@ local function render(frame, snap)
       ui:Text("You've spent more than you earned recently; selling materials below will help.", "small")
     end
   else
-    ui:Text(C.GREEN .. "Covered! Don't spend it before " .. p.goalLevel .. ".|r", "small")
+    ui:Text(C.GREEN .. (p.isCustom and ("Goal reached! You've saved " .. ns.money(p.goal) .. " for " .. goalTitle .. ".") or ("Covered! Don't spend it before " .. p.goalLevel .. ".")) .. "|r", "small")
   end
-  if snap.classFile == "WARLOCK" or snap.classFile == "PALADIN" then
+  if not p.isCustom and (snap.classFile == "WARLOCK" or snap.classFile == "PALADIN") then
     ui:Text("In Forever the Felsteed (Warlock) and Warhorse (Paladin) are free class quests at 40, so you may only need this if you want a racial mount too.", "small")
   end
 
@@ -287,6 +416,32 @@ end
 
 ns.RegisterTab({ id = "gold", title = "Gold", order = 50, icon = ICONS.coin, render = render })
 
+SLASH_FOREVERLEDGERGOLDGOAL1 = "/goldgoal"
+SlashCmdList.FOREVERLEDGERGOLDGOAL = function(msg)
+  local text = (msg or ""):match("^%s*(.-)%s*$")
+  if text == "" then
+    if ns.openLedgerTab then ns.openLedgerTab("gold") end
+    return
+  end
+  if text:lower() == "reset" then
+    resetGoal()
+    if ns.say then ns.say("gold goal reset to " .. ns.money(DEFAULT_GOAL) .. " (Mount fund).") end
+    return
+  end
+  local amtStr, label = text:match("^([%d%.]+)g?%s*(.*)$")
+  local num = tonumber(amtStr)
+  if not num or num < 0 then
+    if ns.say then ns.say("Usage: /goldgoal <gold> [name]  (e.g. /goldgoal 1000 Epic Mount, or /goldgoal reset)") end
+    return
+  end
+  local copper = math.floor(num * 10000 + 0.5)
+  setGoal(copper, label)
+  local g = goldStore()
+  if ns.say then
+    ns.say("gold goal set to " .. ns.money(g.goal) .. (g.goalName and (" (" .. g.goalName .. ")") or "") .. ".")
+  end
+end
+
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "PLAYER_MONEY" }) do ev:RegisterEvent(e) end
 ev:SetScript("OnEvent", function(_, event)
@@ -300,7 +455,12 @@ end)
 ------------------------------------------------------------------------------
 ns.RegisterAdvice(function(snap, done, add)
   local p = M.plan(snap)
-  if p.levels > 0 and p.short > 0 then
+  if p.isCustom and p.short > 0 then
+    local title = (p.goalName or "Gold goal") .. ": " .. math.ceil(p.short / 10000) .. "g to go"
+    local body = "Goal " .. ns.money(p.goal) .. ", you have " .. ns.money(p.money) .. "."
+    if p.hours then body = body .. " At " .. ns.money(math.floor(p.perHour)) .. "/hour that's about " .. ns.Session.dur(p.hours * 3600) .. " of play." end
+    add(3, title, body, ICONS.coin)
+  elseif not p.isCustom and p.levels > 0 and p.short > 0 then
     local body = "Mount " .. ns.money(p.goal) .. " + training " .. ns.money(p.train) .. ", you have " .. ns.money(p.money) .. "."
     if p.hours then body = body .. " At " .. ns.money(math.floor(p.perHour)) .. "/hour that's about " .. ns.Session.dur(p.hours * 3600) .. " of play." end
     add((snap.level or 0) >= 36 and 1 or 3, "You'll need ~" .. math.ceil(p.short / 10000) .. "g more by level " .. p.goalLevel, body, ICONS.coin)
@@ -322,7 +482,7 @@ ns.RegisterSnapshotHook(function(snap)
     local e = b.ah[i]
     top[i] = { n = e.name, id = e.id, count = e.count, kind = e.kind, vendor = e.value }
   end
-  snap.gold = { goal = p.goal, goalLevel = p.goalLevel, trainTo40 = p.train, needBy40 = p.need, short = p.short,
+  snap.gold = { goal = p.goal, goalName = p.goalName, goalLevel = p.goalLevel, trainTo40 = p.train, needBy40 = p.need, short = p.short,
     perHour = p.perHour and math.floor(p.perHour) or nil, junkValue = b.junkValue, vendorValue = b.vendorValue,
     ahValue = b.ahValue, matStacks = b.matStacks, ah = top }
 end)

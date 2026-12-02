@@ -1154,60 +1154,198 @@ local function renderPetSection(ui, snap)
 end
 ns.renderPetSection = renderPetSection
 
+local SPELL_CLASSES = {
+  { name = "Warrior", file = "WARRIOR", hex = "c79c6e" },
+  { name = "Paladin", file = "PALADIN", hex = "f58cba" },
+  { name = "Hunter",  file = "HUNTER",  hex = "abd473" },
+  { name = "Rogue",   file = "ROGUE",   hex = "fff569" },
+  { name = "Priest",  file = "PRIEST",  hex = "ffffff" },
+  { name = "Shaman",  file = "SHAMAN",  hex = "0070de" },
+  { name = "Mage",    file = "MAGE",    hex = "69ccf0" },
+  { name = "Warlock", file = "WARLOCK", hex = "9482c9" },
+  { name = "Druid",   file = "DRUID",   hex = "ff7d0a" },
+}
+local SPELL_CLASS_NAME = {}
+for _, sc in ipairs(SPELL_CLASSES) do SPELL_CLASS_NAME[sc.file] = sc.name end
+
+local spellViewClass = nil  -- nil = follow player's current class
+local spellTabFilter = nil  -- nil = all schools, else tab index
+local spellBaseOnly = false -- true = show only Rank 1 / unranked base spells
+
 local function renderSpells(frame, snap)
   local ui = UI.Begin(frame)
-  local list, tabs = ns.classSpells(snap)
+  local playerFile = (snap and snap.classFile) or ""
+  local activeFile = spellViewClass or (SPELL_CLASS_NAME[playerFile] and playerFile) or "WARRIOR"
+  local isOwn = (activeFile == playerFile)
+  local activeName = SPELL_CLASS_NAME[activeFile] or (snap and snap.class) or activeFile
+
+  local list, tabs
+  if isOwn then
+    list, tabs = ns.classSpells(snap)
+  else
+    local data = ns.SPELLS and ns.SPELLS[activeFile]
+    tabs = data and data.tabs or {}
+    list = {}
+    if data and data.spells then
+      for _, sp in ipairs(data.spells) do
+        list[#list + 1] = { sp = sp, status = sp.quest and "quest" or "future" }
+      end
+    end
+  end
+
+  local showKnown = ForeverLedgerDB.showKnownSpells
+  local L, tn, nt = (snap and snap.level) or 1, snap and snap.trainNow, snap and snap.nextTrain
+
+  if isOwn then
+    local rest = 0
+    for _, row in ipairs(list) do if row.status == "future" or row.status == "train" then rest = rest + (row.sp.cost or 0) end end
+    ui:Stats({
+      { label = "Ready to train", value = tn and tn.count or 0, color = (tn and tn.count > 0) and "green" or "grey" },
+      { label = "Costs now", value = ns.money(tn and tn.cost or 0), color = "gold" },
+      { label = nt and ("Next at level " .. nt.level) or "Next visit", value = nt and (nt.count .. " spells") or "-", color = "white" },
+      { label = "Training to 60", value = ns.money(rest), color = "gold" },
+    })
+  else
+    local totalCost, uniq, uniqCount = 0, {}, 0
+    for _, row in ipairs(list) do
+      local sp = row.sp
+      totalCost = totalCost + (sp.cost or 0)
+      local key = sp.n or tostring(sp.id)
+      if not uniq[key] then uniq[key] = true; uniqCount = uniqCount + 1 end
+    end
+    ui:Stats({
+      { label = "Viewing", value = activeName, color = "gold" },
+      { label = "Spells", value = uniqCount, color = "blue" },
+      { label = "Total ranks", value = #list, color = "white" },
+      { label = "Training 1-60", value = ns.money(totalCost), color = "gold" },
+    })
+  end
+
+  -- 9-Class selector
+  ui:Header("Class", isOwn and "your class" or ("browsing " .. activeName))
+  local clsBtns = {}
+  for _, sc in ipairs(SPELL_CLASSES) do
+    local sel = (sc.file == activeFile)
+    local mine = (sc.file == playerFile)
+    local label = sel and ("|cff" .. sc.hex .. "[" .. sc.name .. "]|r")
+      or ("|cff" .. sc.hex .. sc.name .. "|r" .. (mine and (ns.C.GREY .. "*|r") or ""))
+    clsBtns[#clsBtns + 1] = {
+      text = label,
+      tip = mine and (sc.name .. " (your character)") or ("Browse all " .. sc.name .. " spells"),
+      onClick = function()
+        spellViewClass = (sc.file == playerFile) and nil or sc.file
+        spellTabFilter = nil
+        if ns.refreshLedger then ns.refreshLedger() end
+      end,
+    }
+  end
+  ui:Buttons(clsBtns, 5)
+
+  -- School/tab filter + base-rank toggle
+  if tabs and #tabs > 0 then
+    if spellTabFilter and not tabs[spellTabFilter] then spellTabFilter = nil end
+    local fBtns = {
+      {
+        text = "All",
+        color = spellTabFilter == nil and "gold" or "grey",
+        tip = "Show spells from all schools",
+        onClick = function() spellTabFilter = nil; if ns.refreshLedger then ns.refreshLedger() end end,
+      },
+    }
+    for i, tname in ipairs(tabs) do
+      fBtns[#fBtns + 1] = {
+        text = tname,
+        color = spellTabFilter == i and "gold" or "grey",
+        tip = "Filter to " .. tname .. " spells",
+        onClick = function() spellTabFilter = i; if ns.refreshLedger then ns.refreshLedger() end end,
+      }
+    end
+    fBtns[#fBtns + 1] = {
+      text = spellBaseOnly and "Base only" or "All ranks",
+      color = spellBaseOnly and "blue" or "grey",
+      tip = "Toggle between showing every spell rank or only Rank 1 / base spells",
+      onClick = function() spellBaseOnly = not spellBaseOnly; if ns.refreshLedger then ns.refreshLedger() end end,
+    }
+    ui:Buttons(fBtns, math.min(4, #fBtns))
+  end
+
   if #list == 0 then
-    ui:Card({ icon = ICONS.book, stripe = "blue", title = "Visit your class trainer once",
-      sub = "Open the trainer window and this tab fills in with every spell for your class: what to train now, what's next and what it costs." })
-    renderPetSection(ui, snap)
+    ui:Card({ icon = ICONS.book, stripe = "blue", title = isOwn and "Visit your class trainer once" or ("No spell data for " .. activeName),
+      sub = isOwn and "Open the trainer window and this tab fills in with every spell for your class: what to train now, what's next and what it costs." or "Spell data is missing for this class." })
+    if isOwn then renderPetSection(ui, snap) end
     ui:Finish(); return
   end
-  local showKnown = ForeverLedgerDB.showKnownSpells
-  local L, tn, nt = snap.level or 1, snap.trainNow, snap.nextTrain
-  local rest = 0
-  for _, row in ipairs(list) do if row.status == "future" or row.status == "train" then rest = rest + (row.sp.cost or 0) end end
-  ui:Stats({
-    { label = "Ready to train", value = tn and tn.count or 0, color = (tn and tn.count > 0) and "green" or "grey" },
-    { label = "Costs now", value = ns.money(tn and tn.cost or 0), color = "gold" },
-    { label = nt and ("Next at level " .. nt.level) or "Next visit", value = nt and (nt.count .. " spells") or "-", color = "white" },
-    { label = "Training to 60", value = ns.money(rest), color = "gold" },
-  })
+
   -- group rows by level
   local groups, order = {}, {}
   for _, row in ipairs(list) do
-    if showKnown or row.status ~= "known" then
-      local lv = row.sp.level
+    local sp = row.sp
+    local passKnown = (not isOwn) or showKnown or row.status ~= "known"
+    local passTab = (spellTabFilter == nil) or (sp.tab == spellTabFilter)
+    local passRank = (not spellBaseOnly) or (not sp.rank) or (sp.rank == 1)
+    if passKnown and passTab and passRank then
+      local lv = sp.level or 1
       if not groups[lv] then groups[lv] = { n = 0, cost = 0 }; order[#order + 1] = lv end
       local g = groups[lv]
       g[#g + 1] = row
       g.n = g.n + 1
-      if row.status ~= "known" then g.cost = g.cost + (row.sp.cost or 0) end
+      if (not isOwn) or row.status ~= "known" then g.cost = g.cost + (sp.cost or 0) end
     end
+  end
+  if #order == 0 then
+    ui:Text("No spells match the current filter.", "small")
   end
   for _, lv in ipairs(order) do
     local g = groups[lv]
-    local label = "Level " .. lv .. (lv <= L and "  (reached)" or "")
+    local label = "Level " .. lv .. (isOwn and lv <= L and "  (reached)" or "")
     ui:Header(label, g.n .. " spell" .. (g.n > 1 and "s" or "") .. (g.cost > 0 and ("  -  " .. ns.money(g.cost)) or ""))
     for _, row in ipairs(g) do
-      local sp, st = row.sp, STATUS[row.status]
+      local sp = row.sp
       local name = (C_Spell and C_Spell.GetSpellName and safe(C_Spell.GetSpellName, sp.id)) or sp.n
+      local tag, tagColor, stripe, dim
+      if isOwn then
+        local st = STATUS[row.status]
+        tag = st[2] ~= "" and st[2] or nil
+        tagColor = st[1]
+        stripe = row.status == "train" and "green" or nil
+        dim = row.status == "known"
+      else
+        if sp.quest then tag, tagColor = "QUEST", "purple"
+        elseif sp.general then tag, tagColor = "GENERAL", "blue" end
+      end
       ui:Card({
         icon = (C_Spell and C_Spell.GetSpellTexture and safe(C_Spell.GetSpellTexture, sp.id)) or ICONS.book,
-        stripe = row.status == "train" and "green" or nil,
+        stripe = stripe,
         title = name .. (sp.rank and ("  " .. ns.C.GREY .. "Rank " .. sp.rank .. "|r") or ""),
         sub = tabs and tabs[sp.tab] or nil,
-        tag = st[2] ~= "" and st[2] or nil, tagColor = st[1],
-        right = (sp.cost and row.status ~= "known") and ns.money(sp.cost) or nil,
-        dim = row.status == "known",
+        tag = tag, tagColor = tagColor,
+        right = (sp.cost and sp.cost > 0 and (not isOwn or row.status ~= "known")) and ns.money(sp.cost) or nil,
+        dim = dim,
         tooltip = function(tt)
           if tt.SetSpellByID then tt:SetSpellByID(sp.id) else tt:AddLine(name) end
         end,
       })
     end
   end
-  renderPetSection(ui, snap) -- after your own spells, so it never pushes them down
+  if isOwn then renderPetSection(ui, snap) end -- after your own spells, so it never pushes them down
   ui:Finish()
+end
+ns.spellsMod = {
+  setViewClass = function(file) spellViewClass = file end,
+  setTabFilter = function(idx) spellTabFilter = idx end,
+  setBaseOnly = function(v) spellBaseOnly = v and true or false end,
+}
+
+SLASH_FOREVERLEDGERSPELLS1 = "/spells"
+SlashCmdList.FOREVERLEDGERSPELLS = function(msg)
+  local arg = msg and msg:match("^%s*(%S+)")
+  if arg then
+    local low = arg:lower()
+    for _, sc in ipairs(SPELL_CLASSES) do
+      if sc.name:lower() == low then spellViewClass = sc.file; spellTabFilter = nil; break end
+    end
+  end
+  if ns.openLedgerTab then ns.openLedgerTab("spells") end
 end
 
 local STANDING_COLOR = { Hated = "red", Hostile = "red", Unfriendly = "orange", Neutral = "gold",
