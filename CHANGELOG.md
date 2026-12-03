@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.1
+
+- **Towns — Profession Trainers Fix & Live Discovery** (`build-services.js`, `ServicesData.lua`, `Modules/Services.lua`):
+  - Imported Questie's curated `ProfessionTrainers` NPC IDs and ranked profession titles so trainers missing `npcFlags = 16` in QuestieDB (including Shen'dralas Leatherworking/Tailoring, Riverglades Expert Enchanter, Darkshore Fishing, Dustwallow Engineering/Cooking/Weaponsmith, Dalaran Chef, and Zephras Artisan Armorsmith) are properly listed as trainers.
+  - Split the **Trainers** group into dedicated **Profession Trainers** (with profession badges like `ALCHEMY`, `BLACKSMITH`, `TAILORING`, `FISHING`) and **Class Trainers** sections, normalized `playerProfSet()` for Forever's prefixed skill names (fixing `My Prof` and `For Your Character` matching), and expanded `PROF_MATCH` (`medic`, `fisher`, `weapon crafter`, `armor crafter`).
+  - Added passive live discovery (`TRAINER_SHOW`, `MERCHANT_SHOW`, `BANKFRAME_OPENED`, `AUCTION_HOUSE_SHOW`, `TAXIMAP_OPENED`): visiting any brand-new WoW: Forever trainer or service NPC not yet in QuestieDB automatically records/promotes them in `Towns` permanently.
+
 ## 3.2.0
 
 - **Towns & Services — Find Nearest, Transport & Quartermasters** (`Modules/Services.lua`):

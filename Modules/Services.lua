@@ -85,7 +85,7 @@ local KNOWN_PROFS = {
 }
 local PROF_MATCH = {
   alchemy        = { "alchem" },
-  blacksmithing  = { "blacksmith", "smith", "armorsmith", "weaponsmith" },
+  blacksmithing  = { "blacksmith", "smith", "armorsmith", "weaponsmith", "weapon crafter", "armor crafter" },
   enchanting     = { "enchant" },
   engineering    = { "engineer" },
   herbalism      = { "herbalis" },
@@ -94,8 +94,14 @@ local PROF_MATCH = {
   skinning       = { "skinning", "skinner" },
   tailoring      = { "tailor" },
   cooking        = { "cooking", "cook", "chef" },
-  fishing        = { "fishing", "fisherman" },
-  ["first aid"]  = { "first aid", "surgeon", "doctor" },
+  fishing        = { "fishing", "fisher" },
+  ["first aid"]  = { "first aid", "surgeon", "doctor", "medic" },
+}
+local PROF_TAG = {
+  alchemy = "ALCHEMY", blacksmithing = "BLACKSMITH", enchanting = "ENCHANTING",
+  engineering = "ENGINEERING", herbalism = "HERBALISM", leatherworking = "LEATHERWORK",
+  mining = "MINING", skinning = "SKINNING", tailoring = "TAILORING",
+  cooking = "COOKING", fishing = "FISHING", ["first aid"] = "FIRST AID",
 }
 
 local function matchClassInTitle(subLower)
@@ -224,6 +230,37 @@ local function makeEntry(z, id, name, sub, bits, fac, x, y, hubIdx, live)
   }
 end
 
+local function addDiscoveredEntries()
+  local saved = ForeverLedgerDB and ForeverLedgerDB.discoveredServices
+  if type(saved) ~= "table" then return end
+  for areaId, list in pairs(saved) do
+    local z = zonesByArea[areaId]
+    if z and type(list) == "table" then
+      for npcId, rec in pairs(list) do
+        if type(rec) == "table" and rec.name and (rec.bits or 0) > 0 then
+          local existing = z.byNpcId[npcId]
+          if existing then
+            -- Merge any newly discovered service bits (e.g. a Forever NPC promoted to trainer)
+            local merged = existing.bits
+            for _, b in pairs(BIT) do
+              if hasBit(rec.bits, b) and not hasBit(merged, b) then merged = merged + b end
+            end
+            if merged ~= existing.bits then
+              existing.bits = merged
+              existing.search = buildSearchKey(existing.name, existing.sub, existing.bits, existing.hubName, z.name)
+            end
+          else
+            local hubIdx = matchHubForZone(z, rec.x, rec.y)
+            local e = makeEntry(z, npcId, rec.name, rec.sub or "", rec.bits, rec.fac or "N", rec.x or 0, rec.y or 0, hubIdx, true)
+            z.entries[#z.entries + 1] = e
+            z.byNpcId[npcId] = e
+          end
+        end
+      end
+    end
+  end
+end
+
 local function ensureIndex()
   if indexBuilt then return end
   indexBuilt = true
@@ -254,6 +291,7 @@ local function ensureIndex()
       zoneOrder[#zoneOrder + 1] = z
     end
   end
+  addDiscoveredEntries()
 end
 
 ------------------------------------------------------------------------------
@@ -417,9 +455,24 @@ end
 
 local function playerProfSet(snap)
   local set = {}
+  local function mark(rawName)
+    if type(rawName) ~= "string" or rawName == "" then return end
+    local lo = rawName:lower()
+    if PROF_MATCH[lo] then set[lo] = true; return end
+    for _, prof in ipairs(KNOWN_PROFS) do
+      if lo:find(prof, 1, true) then set[prof] = true; return end
+    end
+  end
   for _, sk in ipairs((snap and snap.skills) or {}) do
-    local n = type(sk) == "table" and sk.n and sk.n:lower()
-    if n and PROF_MATCH[n] then set[n] = true end
+    if type(sk) == "table" then mark(sk.n) end
+  end
+  -- Live fallback if snapshot hasn't refreshed after learning a new profession
+  if C_SkillInfo and C_SkillInfo.GetNumSkillLines and C_SkillInfo.GetSkillLineInfo then
+    local n = safe(C_SkillInfo.GetNumSkillLines) or 0
+    for i = 1, n do
+      local info = safe(C_SkillInfo.GetSkillLineInfo, i)
+      if type(info) == "table" and not info.isHeader and info.name then mark(info.name) end
+    end
   end
   return set
 end
@@ -543,7 +596,9 @@ local function primaryRole(e, myClass, myProfs)
     if cls and cls == myClass then return "YOUR CLASS", "green", 5 end
     local prof = matchProfInTitle(e.subLower)
     if prof and myProfs[prof] then return "YOUR PROF", "green", 6 end
-    return "TRAINER", "purple", 25
+    if cls then return "CLASS", "purple", 23 end
+    if prof then return PROF_TAG[prof] or "PROFESSION", "blue", 25 end
+    return "TRAINER", "purple", 26
   end
   if hasBit(b, BIT.REPAIR) then return "REPAIR", "orange", 30 end
   if hasBit(b, BIT.FORGE) then return "FORGE", "orange", 45 end
@@ -1313,8 +1368,8 @@ local function renderZoneDetail(ui, z, hereZone, hereHubIdx, myFac, myClass, myP
   end
   ui:Buttons(catBtns, 6)
 
-  -- Partition filtered entries into clean sections
-  local forYou, coreList, trainerList, repairList, vendorList, forgeList = {}, {}, {}, {}, {}, {}
+  -- Partition filtered entries into clean sections (split Class vs Profession trainers)
+  local forYou, coreList, classTrainList, profTrainList, repairList, vendorList, forgeList = {}, {}, {}, {}, {}, {}, {}
   for _, e in ipairs(scopeEntries) do
     if matchesCategory(e, state.cat) then
       local b = e.bits
@@ -1324,7 +1379,11 @@ local function renderZoneDetail(ui, z, hereZone, hereHubIdx, myFac, myClass, myP
       elseif hasAnyBit(b, CORE_LIST) then
         coreList[#coreList + 1] = e
       elseif hasBit(b, BIT.TRAINER) then
-        trainerList[#trainerList + 1] = e
+        if matchClassInTitle(e.subLower) then
+          classTrainList[#classTrainList + 1] = e
+        else
+          profTrainList[#profTrainList + 1] = e
+        end
       elseif hasBit(b, BIT.REPAIR) then
         repairList[#repairList + 1] = e
       elseif hasBit(b, BIT.FORGE) then
@@ -1344,7 +1403,7 @@ local function renderZoneDetail(ui, z, hereZone, hereHubIdx, myFac, myClass, myP
     end)
   end
 
-  local totalShown = #forYou + #coreList + #trainerList + #repairList + #vendorList + #forgeList
+  local totalShown = #forYou + #coreList + #classTrainList + #profTrainList + #repairList + #vendorList + #forgeList
   local showTravel = (state.cat == "all" or state.cat == "core") and state.hubIdx == 0
   local travelCount = showTravel and renderTransportSection(ui, z, myFac) or 0
 
@@ -1365,7 +1424,8 @@ local function renderZoneDetail(ui, z, hereZone, hereHubIdx, myFac, myClass, myP
 
   drawGroup("For Your Character", forYou, true)
   drawGroup("Core Services", coreList, true)
-  drawGroup("Trainers", trainerList, true)
+  drawGroup("Profession Trainers", profTrainList, true)
+  drawGroup("Class Trainers", classTrainList, true)
   drawGroup("Repair & Smiths", repairList, false)
   drawGroup("Vendors & Merchants", vendorList, false)
   drawGroup("Forges & Anvils", forgeList, false)
@@ -1551,13 +1611,67 @@ SLASH_FOREVERLEDGERTOWNS2 = "/towns"
 SLASH_FOREVERLEDGERTOWNS3 = "/services"
 SlashCmdList.FOREVERLEDGERTOWNS = ns.servicesCommand
 
--- Auto-update when crossing into a new zone/settlement while following player
+-- Passive discovery: record any live WoW: Forever trainer/vendor/service NPC you interact with
+-- so brand-new Forever NPCs not yet flagged in QuestieDB immediately appear in Towns.
+local function recordLiveNpc(bit)
+  if not bit then return end
+  ensureIndex()
+  local name = safe(UnitName, "npc")
+  if type(name) ~= "string" or name == "" then return end
+  if ns.readable and not ns.readable(name) then return end
+  local guid = safe(UnitGUID, "npc")
+  if type(guid) ~= "string" or (ns.readable and not ns.readable(guid)) then return end
+  local npcId = tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+  if not npcId then return end
+  local z, _, px, py = detectHere(ns.last)
+  if not z then return end
+  local existing = z.byNpcId[npcId]
+  if existing and hasBit(existing.bits, bit) then return end
+
+  local x = px and (floor(px * 10 + 0.5) / 10) or 0
+  local y = py and (floor(py * 10 + 0.5) / 10) or 0
+  local fac = playerFactionCode(ns.last) or "N"
+  local sub = ""
+  if bit == BIT.TRAINER and GetTrainerGreetingText then
+    -- Keep existing subName if known
+    sub = existing and existing.sub or "Trainer"
+  elseif existing then
+    sub = existing.sub
+  end
+
+  ForeverLedgerDB = ForeverLedgerDB or {}
+  ForeverLedgerDB.discoveredServices = ForeverLedgerDB.discoveredServices or {}
+  ForeverLedgerDB.discoveredServices[z.areaId] = ForeverLedgerDB.discoveredServices[z.areaId] or {}
+  local rec = ForeverLedgerDB.discoveredServices[z.areaId][npcId] or {
+    name = name, sub = sub, bits = existing and existing.bits or 0, fac = fac, x = x, y = y,
+  }
+  if not hasBit(rec.bits, bit) then rec.bits = rec.bits + bit end
+  if bit == BIT.VENDOR and CanMerchantRepair and safe(CanMerchantRepair) and not hasBit(rec.bits, BIT.REPAIR) then
+    rec.bits = rec.bits + BIT.REPAIR
+  end
+  if rec.x == 0 and x > 0 then rec.x, rec.y = x, y end
+  ForeverLedgerDB.discoveredServices[z.areaId][npcId] = rec
+  addDiscoveredEntries()
+  ns.RefreshIfShowing("services")
+end
+
+-- Auto-update when crossing into a new zone/settlement + passive live discovery
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 ev:RegisterEvent("ZONE_CHANGED")
 ev:RegisterEvent("ZONE_CHANGED_INDOORS")
-ev:SetScript("OnEvent", function()
-  if state.followHere and state.query == "" and not state.browsingZones then
+ev:RegisterEvent("TRAINER_SHOW")
+ev:RegisterEvent("MERCHANT_SHOW")
+ev:RegisterEvent("BANKFRAME_OPENED")
+ev:RegisterEvent("AUCTION_HOUSE_SHOW")
+ev:RegisterEvent("TAXIMAP_OPENED")
+ev:SetScript("OnEvent", function(_, event)
+  if event == "TRAINER_SHOW" then recordLiveNpc(BIT.TRAINER)
+  elseif event == "MERCHANT_SHOW" then recordLiveNpc(BIT.VENDOR)
+  elseif event == "BANKFRAME_OPENED" then recordLiveNpc(BIT.BANK)
+  elseif event == "AUCTION_HOUSE_SHOW" then recordLiveNpc(BIT.AH)
+  elseif event == "TAXIMAP_OPENED" then recordLiveNpc(BIT.FLIGHT)
+  elseif state.followHere and state.query == "" and not state.browsingZones then
     ns.RefreshIfShowing("services")
   end
 end)
