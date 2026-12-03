@@ -13,6 +13,7 @@ Your leveling companion for **World of Warcraft: Forever**. One window (minimap 
 - **Professions**: next rank, and how far to go.
 - **Gold**: a mount and training savings goal, plus what your bags are worth.
 - **Dungeons**: which Forever dungeons fit your level, quests to grab first, lockouts and an LFG line. With the Forever Dungeon Journal addon installed, it also shows loot for your class.
+- **Towns & Services** (`/town`, `/services`): look up available services, vendors, class & profession trainers, repair NPCs, flight masters, innkeepers, bankers, auctioneers, stable masters, barbers/transmogrifiers, mailboxes, and forges/anvils in any settlement, town, or zone (including all WoW: Forever zones). Auto-focuses your current town, highlights trainers for your class and professions, drops map pins with one click, and overlays live QuestieDB updates when installed.
 - **Characters**: all your characters and their gold at a glance.
 - **Endgame**: raid unlock countdown, attunements and reputations.
 - **HUD** (`/hud`): movable and scalable native panels, top Info Bar, smart-fade action bars, square Minimap, Obsidian & Gold tooltips, unit frame overlays (with Off/2D/3D portraits and movable Target-of-Target), and a slim cast bar.
@@ -61,12 +62,13 @@ Nothing here plays for you. Emotes and tongue lines only happen when you click o
 | `/ledger bag` | The button bag |
 | `/ledger minimap` | Show or hide the minimap button |
 | `/hud` | Open HUD settings (`on`, `off`, `clean`, `minimalist`, `panels`, `scale <65-115>`, `castbar`, `tot`, `reset`) |
+| `/town [query]` | Open Towns & Services (or jump straight to a town, zone, or service search; `/towns`, `/services`) |
 
 ## License and credits
 
 Forever Ledger is free software under the **GNU GPL v3** (see LICENSE.txt).
 
-- Dungeon quest IDs come from the QuestieDB Forever database (GPLv3, by the Questie team).
+- Dungeon quest IDs and the Towns & Services directory come from the QuestieDB Forever database (GPLv3, by the Questie team).
 - Loot lists are read live from **Forever Dungeon Journal** by Exehn when you have it installed. None of its data is included.
 - The spell list and costs come from your own class trainer window. No spell data is included.
 - Libraries: LibStub, CallbackHandler-1.0, LibDataBroker-1.1 and LibDBIcon-1.0, each under its own license (see the Libs folder).

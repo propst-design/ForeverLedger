@@ -2,7 +2,7 @@
 ## Title: Forever Ledger
 ## Notes: Next moves, checklist, spells, talents, gear, gold, dungeons and quests for WoW: Forever, plus an emote board and forgotten tongues.
 ## Author: Forever Ledger
-## Version: 3.0.5
+## Version: 3.1.0
 ## SavedVariables: ForeverLedgerDB
 ## OptionalDeps: ForeverDungeonJournal
 ## X-License: GPL-3.0
@@ -19,6 +19,7 @@ UI.lua
 TalentData.lua
 ForeverData.lua
 BiSData.lua
+ServicesData.lua
 Ledger.lua
 Bag.lua
 Antics.lua
@@ -28,6 +29,7 @@ Modules\Session.lua
 Modules\Gold.lua
 Modules\Quests.lua
 Modules\Dungeons.lua
+Modules\Services.lua
 Modules\Talents.lua
 Modules\Gear.lua
 Modules\Professions.lua

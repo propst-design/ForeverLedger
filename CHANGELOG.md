@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.0
+
+- **Towns & Services Directory** (`Modules/Services.lua`, `ServicesData.lua`, `/town`, `/services`):
+  - Added a new **Towns** tab under **World** showing available services, vendors, class & profession trainers, repair NPCs, flight masters, innkeepers, bankers, auctioneers, stable masters, battlemasters, guild/tabard NPCs, barbers/transmogrifiers, mailboxes, and forges/anvils across all 50 WoW: Forever zones and capital cities (including Zephras Isle, Riverglades, Mount Hyjal, and Shen'dralas).
+  - Automatically detects your current zone and settlement/district (with a **Here** button and **All Zones** browser grouped by Forever Zones, Capital Cities, Kalimdor, and Eastern Kingdoms).
+  - Includes settlement/district filter pills, category filters (**All**, **Core**, **Trainers**, **Repair**, **Vendors**, **Forge/Mail**), a **Friendly only / All factions** footer toggle, and global search across all towns, zones, NPCs, and services.
+  - Highlights trainers matching your character's class and learned professions at the top (**For Your Character**), and provides one-click **Pin** buttons to drop native map waypoints (and TomTom waypoints if installed) without combat taint.
+  - Hybrid data model: instant 0 ms load from bundled `ServicesData.lua` plus an optional non-blocking background overlay from live `QuestieDB` (`NpcDB`) whenever it is installed.
+
 ## 3.0.5
 
 - **HUD Target Frame Aura Alignment in Combat** (`Modules/HUD.lua`):

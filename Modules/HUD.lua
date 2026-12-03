@@ -127,7 +127,7 @@ local KNOWN_PANELS = {
   "ProfessionsFrame", "TradeSkillFrame", "CraftFrame",
   "CharacterFrame", "SpellBookFrame", "PlayerSpellsFrame",
   "PlayerTalentFrame", "ClassTalentFrame", "TalentFrame",
-  "QuestLogFrame", "QuestMapFrame", "WorldMapFrame",
+  "QuestLogFrame", "WorldMapFrame",
   "FriendsFrame", "GuildFrame", "CommunitiesFrame",
   "MailFrame", "MerchantFrame", "GossipFrame", "QuestFrame",
   "BankFrame", "AuctionHouseFrame", "AuctionFrame",
@@ -140,6 +140,11 @@ local KNOWN_PANELS = {
   "TabardFrame", "PetitionFrame", "GuildRegistrarFrame",
   "PetStableFrame", "StableFrame", "CalendarFrame",
   "AchievementFrame", "GameMenuFrame", "HelpFrame",
+}
+
+-- Docked child frames that must never be independently moved, re-anchored to UIParent, or double-scaled
+local EXCLUDED_PANELS = {
+  QuestMapFrame = true,
 }
 
 -- Secondary action bars (optional fade)
@@ -244,6 +249,9 @@ local function store()
     if c.preset == "clean" then c.hideXpBar = false end
   end
   if type(c.panelPos) ~= "table" then c.panelPos = {} end
+  for k in pairs(EXCLUDED_PANELS) do
+    if c.panelPos[k] ~= nil then c.panelPos[k] = nil end
+  end
   if c.panelScale == nil then c.panelScale = 0.90 end
   if c.fadeAlpha == nil then c.fadeAlpha = 0.15 end
   if c.infoBarPos ~= "TOP" and c.infoBarPos ~= "BOTTOM" then c.infoBarPos = "TOP" end
@@ -392,6 +400,9 @@ local function registerPanel(frame, name)
   if type(frame) ~= "table" then return false end
   if not name and frame.GetName then name = safe(frame.GetName, frame) end
   if not name or name == "" then return false end
+  if EXCLUDED_PANELS[name] then return false end
+  local parent = frame.GetParent and safe(frame.GetParent, frame)
+  if parent and parent ~= UIParent then return false end
 
   local info = hookedPanels[frame]
   if not info then

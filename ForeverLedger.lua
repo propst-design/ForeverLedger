@@ -10,13 +10,13 @@ local PREFIX = "FLEDGER1:"
 -- /reload re-runs the files it already knows. So after an update that adds files or bumps the
 -- version, a /reload leaves the .toc version stale and new files unloaded. Keep VERSION equal to
 -- the .toc's "## Version" and EXPECTED equal to its file list (devtools/check51.js verifies both).
-ns.VERSION = "3.0.5"
+ns.VERSION = "3.1.0"
 -- Edition: "personal" (with the private extras and the website) or "public" (devtools/build-release.js
 -- sets it). Lines between --[[personal]] and --[[/personal]] are cut out of the public build.
 ns.EDITION = "public"
 ns.WEBSITE = ns.EDITION ~= "public" -- website copy/snapshot buttons
-ns.EXPECTED = { "UI.lua", "TalentData.lua", "ForeverData.lua", "BiSData.lua", "Ledger.lua", "Bag.lua", "Antics.lua",
-  "Modules/Session.lua", "Modules/Gold.lua", "Modules/Quests.lua", "Modules/Dungeons.lua", "Modules/Talents.lua",
+ns.EXPECTED = { "UI.lua", "TalentData.lua", "ForeverData.lua", "BiSData.lua", "ServicesData.lua", "Ledger.lua", "Bag.lua", "Antics.lua",
+  "Modules/Session.lua", "Modules/Gold.lua", "Modules/Quests.lua", "Modules/Dungeons.lua", "Modules/Services.lua", "Modules/Talents.lua",
   "Modules/Gear.lua", "Modules/Professions.lua", "Modules/Emotes.lua", "Modules/Characters.lua", "Modules/Endgame.lua", "Modules/Camera.lua", "Modules/Nameplates.lua", "Modules/HUD.lua", "Modules/Settings.lua" }
 ns.parts = ns.parts or {}
 
@@ -485,6 +485,7 @@ ns.HELP = {
   { "/cam", "immersive camera (free-look, horizon pitch, over-the-shoulder, NPC focus)" },
   { "/plates", "combat nameplates (health/resource numbers, cast bars, PvP class badges)" },
   { "/hud", "HUD declutter, Obsidian Info Bar & movable/scalable native panels" },
+  { "/town [query]", "towns & services directory (vendors, trainers, repair, banks, flights, mailboxes)" },
   { "/tongue", "speak a forgotten tongue (/tongue lang lists them, /tongue 6 <words> for a channel)" },
 }
 for i = #ns.HELP, 1, -1 do -- hide lines for parts this edition doesn't have
@@ -529,6 +530,14 @@ SlashCmdList.FOREVERLEDGER = function(arg)
     if ns.openLedgerTab then ns.openLedgerTab("hud") end
   elseif arg:sub(1, 4) == "hud " then
     if ns.hudCommand then ns.hudCommand(arg:sub(5)) end
+  elseif arg == "town" or arg == "towns" or arg == "services" then
+    if ns.servicesCommand then ns.servicesCommand("") elseif ns.openLedgerTab then ns.openLedgerTab("services") end
+  elseif arg:sub(1, 5) == "town " then
+    if ns.servicesCommand then ns.servicesCommand(arg:sub(6)) end
+  elseif arg:sub(1, 6) == "towns " then
+    if ns.servicesCommand then ns.servicesCommand(arg:sub(7)) end
+  elseif arg:sub(1, 9) == "services " then
+    if ns.servicesCommand then ns.servicesCommand(arg:sub(10)) end
   elseif arg == "settings" or arg == "options" or arg == "config" or arg == "setup" then
     if ns.openLedgerTab then ns.openLedgerTab("settings") end
   elseif arg == "" then
