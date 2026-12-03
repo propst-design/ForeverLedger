@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.5
+
+- **HUD Target Frame Aura Alignment in Combat** (`Modules/HUD.lua`):
+  - Only defer `TargetFrame.AuraContainer` re-anchoring during `InCombatLockdown()` when the container actually reports protected (`isProtected()` now checks both return values of `IsProtected()`), so unprotected target buffs/debuffs stay cleanly aligned below the Obsidian target frame during combat instead of snapping back to Blizzard's stock offset and overlapping the bottom border.
+
 ## 3.0.4
 
 - **HUD Info Bar Buff Layering & Top-Edge Ledger Click Strip** (`Modules/HUD.lua`):

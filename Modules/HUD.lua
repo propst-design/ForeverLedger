@@ -172,7 +172,11 @@ local TOOLTIP_NAMES = {
 local function say(msg) if ns.say then ns.say(msg) end end
 local function refresh() if ns.RefreshIfShowing then ns.RefreshIfShowing("hud") end end
 local function inCombat() return InCombatLockdown and safe(InCombatLockdown) or false end
-local function isProtected(f) return f and f.IsProtected and safe(f.IsProtected, f) or false end
+local function isProtected(f)
+  if not (f and f.IsProtected) then return false end
+  local exp, prot = safe(f.IsProtected, f)
+  return (exp or prot) and true or false
+end
 
 local function theme()
   return (ns.UI and ns.UI.THEME) or {
@@ -2011,7 +2015,7 @@ local function alignTargetAuraContainer(want)
   if type(tf) ~= "table" then return end
   local ac = (type(tf.GetAuraContainer) == "function" and safe(tf.GetAuraContainer, tf)) or tf.AuraContainer
   if type(ac) ~= "table" or not ac.ClearAllPoints or not ac.SetPoint then return end
-  if inCombat() then
+  if inCombat() and isProtected(ac) then
     pendingCombatApply = true
     return
   end
