@@ -512,6 +512,18 @@ end
 ------------------------------------------------------------------------------
 -- Classification, tags, sorting, and filtering
 ------------------------------------------------------------------------------
+local function isQuartermaster(e)
+  local sl, nl = e.subLower, e.name:lower()
+  return sl:find("quartermaster", 1, true) ~= nil
+    or nl:find("quartermaster", 1, true) ~= nil
+    or sl:find("supply officer", 1, true) ~= nil
+    or sl:find("argent dawn", 1, true) ~= nil
+    or sl:find("thorium brotherhood", 1, true) ~= nil
+    or sl:find("timbermaw", 1, true) ~= nil
+    or sl:find("commerce authority", 1, true) ~= nil
+    or sl:find("supply and logistics", 1, true) ~= nil
+end
+
 local function primaryRole(e, myClass, myProfs)
   local b = e.bits
   if hasBit(b, BIT.INN) then return "INN", "gold", 10 end
@@ -535,7 +547,12 @@ local function primaryRole(e, myClass, myProfs)
   end
   if hasBit(b, BIT.REPAIR) then return "REPAIR", "orange", 30 end
   if hasBit(b, BIT.FORGE) then return "FORGE", "orange", 45 end
-  if hasBit(b, BIT.VENDOR) then return "VENDOR", "grey", 40 end
+  if hasBit(b, BIT.VENDOR) then
+    if isQuartermaster(e) then return "QUARTERMASTER", "purple", 33 end
+    if e.subLower:find("reagent", 1, true) or e.subLower:find("poison", 1, true) then return "REAGENTS", "blue", 35 end
+    if e.subLower:find("bags", 1, true) or e.subLower:find("sacks", 1, true) then return "BAGS", "blue", 36 end
+    return "VENDOR", "grey", 40
+  end
   return "SERVICE", "grey", 50
 end
 
@@ -924,6 +941,243 @@ local function renderSearch(ui, q, hereZone, myFac, myClass, myProfs)
 end
 
 ------------------------------------------------------------------------------
+-- Transport hubs (Boats, Zeppelins, Trams, Portals) & Zone Adjacency for Nearest
+------------------------------------------------------------------------------
+-- { title, kind ("BOAT"|"ZEPPELIN"|"TRAM"|"PORTAL"), fac ("A"|"H"|"B"), x, y, destZone }
+local ZONE_TRAVEL = {
+  ["Zephras Isle"] = {
+    { "Boat to Alterac Mountains (Dalaran Coast)", "BOAT", "A", 65.8, 83.8, "Alterac Mountains" },
+    { "Zeppelin to Thunder Bluff, Mulgore", "ZEPPELIN", "H", 57.7, 81.0, "Mulgore" },
+  },
+  ["Riverglades"] = {
+    { "Boat to Steamwheedle Port, Tanaris", "BOAT", "B", 80.6, 54.6, "Tanaris" },
+  },
+  ["Tanaris"] = {
+    { "Boat to Powderfuse Port, Riverglades", "BOAT", "B", 68.6, 23.0, "Riverglades" },
+  },
+  ["Alterac Mountains"] = {
+    { "Boat to Zephras Isle", "BOAT", "A", 12.8, 51.2, "Zephras Isle" },
+    { "Portal to Stormwind City", "PORTAL", "A", 12.0, 56.2, "Stormwind City" },
+  },
+  ["Mulgore"] = {
+    { "Zeppelin to Zephras Isle", "ZEPPELIN", "H", 34.3, 26.1, "Zephras Isle" },
+  },
+  ["Durotar"] = {
+    { "Zeppelin to Brill / Undercity, Tirisfal", "ZEPPELIN", "H", 51.0, 13.9, "Tirisfal Glades" },
+    { "Zeppelin to Grom'gol, Stranglethorn Vale", "ZEPPELIN", "H", 50.5, 12.7, "Stranglethorn Vale" },
+  },
+  ["Tirisfal Glades"] = {
+    { "Zeppelin to Orgrimmar, Durotar", "ZEPPELIN", "H", 60.6, 58.9, "Durotar" },
+    { "Zeppelin to Grom'gol, Stranglethorn Vale", "ZEPPELIN", "H", 61.9, 58.9, "Stranglethorn Vale" },
+  },
+  ["Stranglethorn Vale"] = {
+    { "Boat to Ratchet, The Barrens", "BOAT", "B", 25.7, 73.1, "The Barrens" },
+    { "Zeppelin to Orgrimmar, Durotar", "ZEPPELIN", "H", 31.5, 29.9, "Durotar" },
+    { "Zeppelin to Undercity, Tirisfal Glades", "ZEPPELIN", "H", 31.3, 30.1, "Tirisfal Glades" },
+  },
+  ["The Barrens"] = {
+    { "Boat to Booty Bay, Stranglethorn Vale", "BOAT", "B", 63.7, 38.6, "Stranglethorn Vale" },
+  },
+  ["Wetlands"] = {
+    { "Boat to Auberdine, Darkshore", "BOAT", "A", 4.7, 57.3, "Darkshore" },
+    { "Boat to Theramore Isle, Dustwallow Marsh", "BOAT", "A", 5.0, 63.5, "Dustwallow Marsh" },
+  },
+  ["Darkshore"] = {
+    { "Boat to Menethil Harbor, Wetlands", "BOAT", "A", 32.4, 43.8, "Wetlands" },
+    { "Boat to Rut'theran Village, Teldrassil", "BOAT", "A", 33.2, 40.1, "Teldrassil" },
+  },
+  ["Teldrassil"] = {
+    { "Boat to Auberdine, Darkshore", "BOAT", "A", 54.9, 96.8, "Darkshore" },
+    { "Portal to Darnassus", "PORTAL", "A", 55.9, 89.8, "Darnassus" },
+  },
+  ["Darnassus"] = {
+    { "Portal to Rut'theran Village, Teldrassil", "PORTAL", "A", 30.3, 41.4, "Teldrassil" },
+  },
+  ["Dustwallow Marsh"] = {
+    { "Boat to Menethil Harbor, Wetlands", "BOAT", "A", 71.6, 56.4, "Wetlands" },
+  },
+  ["Hillsbrad Foothills"] = {
+    { "Boat to Auberdine / Menethil Harbor", "BOAT", "A", 50.7, 70.4, "Darkshore" },
+  },
+  ["Stormwind City"] = {
+    { "Deeprun Tram to Ironforge", "TRAM", "A", 63.9, 8.2, "Ironforge" },
+  },
+  ["Ironforge"] = {
+    { "Deeprun Tram to Stormwind City", "TRAM", "A", 76.5, 51.2, "Stormwind City" },
+  },
+}
+
+-- Direct zone connections (land borders + cross-continent boats/zeppelins/trams)
+local ZONE_ADJ = {
+  ["Zephras Isle"]         = { "Alterac Mountains", "Mulgore", "Thunder Bluff" },
+  ["Riverglades"]          = { "Badlands", "Redridge Mountains", "Tanaris" },
+  ["Mount Hyjal"]          = { "Winterspring", "Felwood", "Azshara" },
+  ["Shen'dralas"]          = { "Mulgore", "Desolace", "Feralas" },
+  ["Orgrimmar"]            = { "Durotar", "Azshara" },
+  ["Durotar"]              = { "Orgrimmar", "The Barrens", "Tirisfal Glades", "Stranglethorn Vale" },
+  ["Mulgore"]              = { "Thunder Bluff", "The Barrens", "Shen'dralas", "Zephras Isle" },
+  ["Thunder Bluff"]        = { "Mulgore", "Zephras Isle" },
+  ["The Barrens"]          = { "Durotar", "Mulgore", "Ashenvale", "Stonetalon Mountains", "Dustwallow Marsh", "Thousand Needles", "Stranglethorn Vale" },
+  ["Teldrassil"]           = { "Darnassus", "Darkshore" },
+  ["Darnassus"]            = { "Teldrassil" },
+  ["Darkshore"]            = { "Teldrassil", "Ashenvale", "Felwood", "Wetlands" },
+  ["Ashenvale"]            = { "Darkshore", "The Barrens", "Stonetalon Mountains", "Felwood", "Azshara" },
+  ["Stonetalon Mountains"] = { "Ashenvale", "The Barrens", "Desolace" },
+  ["Desolace"]             = { "Stonetalon Mountains", "Feralas", "Shen'dralas" },
+  ["Feralas"]              = { "Desolace", "Thousand Needles", "Shen'dralas" },
+  ["Thousand Needles"]     = { "The Barrens", "Feralas", "Tanaris" },
+  ["Dustwallow Marsh"]     = { "The Barrens", "Wetlands" },
+  ["Tanaris"]              = { "Thousand Needles", "Un'Goro Crater", "Riverglades" },
+  ["Un'Goro Crater"]       = { "Tanaris", "Silithus" },
+  ["Silithus"]             = { "Un'Goro Crater" },
+  ["Azshara"]              = { "Ashenvale", "Orgrimmar", "Mount Hyjal" },
+  ["Felwood"]              = { "Ashenvale", "Darkshore", "Winterspring", "Moonglade", "Mount Hyjal" },
+  ["Moonglade"]            = { "Felwood", "Winterspring" },
+  ["Winterspring"]         = { "Felwood", "Moonglade", "Mount Hyjal" },
+  ["Stormwind City"]       = { "Elwynn Forest", "Ironforge" },
+  ["Elwynn Forest"]        = { "Stormwind City", "Westfall", "Duskwood", "Redridge Mountains" },
+  ["Westfall"]             = { "Elwynn Forest", "Duskwood" },
+  ["Duskwood"]             = { "Elwynn Forest", "Westfall", "Redridge Mountains", "Deadwind Pass", "Stranglethorn Vale" },
+  ["Redridge Mountains"]   = { "Elwynn Forest", "Duskwood", "Burning Steppes", "Riverglades" },
+  ["Deadwind Pass"]        = { "Duskwood", "Swamp of Sorrows" },
+  ["Swamp of Sorrows"]     = { "Deadwind Pass", "Blasted Lands" },
+  ["Blasted Lands"]        = { "Swamp of Sorrows" },
+  ["Stranglethorn Vale"]   = { "Duskwood", "The Barrens", "Durotar", "Tirisfal Glades" },
+  ["Burning Steppes"]      = { "Redridge Mountains", "Searing Gorge" },
+  ["Searing Gorge"]        = { "Burning Steppes", "Badlands", "Loch Modan" },
+  ["Badlands"]             = { "Searing Gorge", "Loch Modan", "Riverglades" },
+  ["Loch Modan"]           = { "Dun Morogh", "Wetlands", "Badlands", "Searing Gorge" },
+  ["Dun Morogh"]           = { "Ironforge", "Loch Modan", "Wetlands" },
+  ["Ironforge"]            = { "Dun Morogh", "Stormwind City" },
+  ["Wetlands"]             = { "Dun Morogh", "Loch Modan", "Arathi Highlands", "Darkshore", "Dustwallow Marsh" },
+  ["Arathi Highlands"]     = { "Wetlands", "Hillsbrad Foothills" },
+  ["Hillsbrad Foothills"]  = { "Arathi Highlands", "Silverpine Forest", "Alterac Mountains", "The Hinterlands", "Darkshore" },
+  ["The Hinterlands"]      = { "Hillsbrad Foothills", "Western Plaguelands" },
+  ["Alterac Mountains"]    = { "Hillsbrad Foothills", "Western Plaguelands", "Zephras Isle" },
+  ["Silverpine Forest"]    = { "Tirisfal Glades", "Hillsbrad Foothills" },
+  ["Tirisfal Glades"]      = { "Undercity", "Silverpine Forest", "Western Plaguelands", "Durotar", "Stranglethorn Vale" },
+  ["Undercity"]            = { "Tirisfal Glades" },
+  ["Western Plaguelands"]  = { "Tirisfal Glades", "Alterac Mountains", "The Hinterlands", "Eastern Plaguelands" },
+  ["Eastern Plaguelands"]  = { "Western Plaguelands" },
+}
+
+local NEAREST_KINDS = {
+  { id = "repair",  label = "Nearest Repair",   tip = "Find the closest Repair NPC to your current location." },
+  { id = "mail",    label = "Nearest Mail",     tip = "Find the closest Mailbox." },
+  { id = "bank",    label = "Nearest Bank/AH",  tip = "Find the closest Banker or Auctioneer." },
+  { id = "flight",  label = "Nearest Flight",   tip = "Find the closest Flight Master." },
+  { id = "class",   label = "My Class",         tip = "Find the closest trainer for your class." },
+  { id = "prof",    label = "My Prof",          tip = "Find the closest trainer for your learned professions." },
+}
+
+local function entryMatchesNearest(e, kind, myClass, myProfs)
+  local b = e.bits
+  if kind == "repair" then return hasBit(b, BIT.REPAIR) end
+  if kind == "mail"   then return hasBit(b, BIT.MAIL) end
+  if kind == "bank"   then return hasBit(b, BIT.BANK) or hasBit(b, BIT.AH) end
+  if kind == "flight" then return hasBit(b, BIT.FLIGHT) end
+  if kind == "class"  then
+    return hasBit(b, BIT.TRAINER) and matchClassInTitle(e.subLower) == myClass
+  end
+  if kind == "prof"   then
+    if not hasBit(b, BIT.TRAINER) then return false end
+    local prof = matchProfInTitle(e.subLower)
+    return prof ~= nil and myProfs[prof] == true
+  end
+  return false
+end
+
+local function findNearest(kind, snap)
+  ensureIndex()
+  local hereZone, _, px, py = detectHere(snap)
+  local myFac = playerFactionCode(snap)
+  local myClass = playerClassLower(snap)
+  local myProfs = playerProfSet(snap)
+
+  -- BFS over ZONE_ADJ starting from hereZone (or fallback to all zones)
+  local startName = hereZone and hereZone.name or nil
+  local queue, visited, head = {}, {}, 1
+  if startName then
+    queue[1] = { name = startName, hops = 0 }
+    visited[startName] = true
+  else
+    for _, z in ipairs(zoneOrder) do
+      queue[#queue + 1] = { name = z.name, hops = 1 }
+      visited[z.name] = true
+    end
+  end
+
+  local best, bestHops, bestDist = nil, 999, 1e9
+  while head <= #queue do
+    local cur = queue[head]; head = head + 1
+    if cur.hops > bestHops then break end
+    local z = zoneByName[cur.name:lower()]
+    if z then
+      for _, e in ipairs(z.entries) do
+        if isFriendlyEntry(e, myFac) and entryMatchesNearest(e, kind, myClass, myProfs) then
+          local d = 50
+          if cur.hops == 0 and px and py and (e.x > 0 or e.y > 0) then
+            local dx, dy = e.x - px, e.y - py
+            d = math.sqrt(dx * dx + dy * dy)
+          elseif e.x == 0 and e.y == 0 then
+            d = 99
+          end
+          if cur.hops < bestHops or (cur.hops == bestHops and d < bestDist) then
+            best, bestHops, bestDist = e, cur.hops, d
+          end
+        end
+      end
+    end
+    if cur.hops < bestHops then
+      for _, nxt in ipairs(ZONE_ADJ[cur.name] or {}) do
+        if not visited[nxt] then
+          visited[nxt] = true
+          queue[#queue + 1] = { name = nxt, hops = cur.hops + 1 }
+        end
+      end
+    end
+  end
+  return best, bestHops
+end
+
+local function renderTransportSection(ui, z, myFac)
+  local routes = ZONE_TRAVEL[z.name]
+  if not routes or #routes == 0 then return 0 end
+  local visible = {}
+  for _, tr in ipairs(routes) do
+    local f = tr[3]
+    if state.showEnemy or not myFac or f == "B" or f == myFac then
+      visible[#visible + 1] = tr
+    end
+  end
+  if #visible == 0 then return 0 end
+  ui:Header("Transport & Travel", tostring(#visible))
+  for _, tr in ipairs(visible) do
+    local title, kind, fac, x, y, dest = tr[1], tr[2], tr[3], tr[4], tr[5], tr[6]
+    local coord = string.format("%.1f, %.1f", x, y)
+    local tagColor = kind == "PORTAL" and "purple" or (kind == "TRAM" and "gold" or "blue")
+    local destZone = dest and zoneByName[dest:lower()]
+    ui:Card({
+      icon = ICONS.map,
+      stripe = tagColor,
+      title = title,
+      sub = "Coordinates " .. coord .. (fac ~= "B" and ("  -  " .. facLabel(fac)) or "  -  Neutral / Both"),
+      tag = kind,
+      tagColor = tagColor,
+      right = coord,
+      button = {
+        text = "Pin",
+        tip = "Drop a map pin at " .. coord .. (destZone and ("\nDestination: " .. destZone.name) or ""),
+        onClick = function()
+          pinEntry({ name = title, sub = kind, x = x, y = y, zone = z, hubName = nil })
+        end,
+      },
+    })
+  end
+  return #visible
+end
+
+------------------------------------------------------------------------------
 -- Render: Active Zone / Settlement Detail
 ------------------------------------------------------------------------------
 local CAT_DEFS = {
@@ -1091,7 +1345,10 @@ local function renderZoneDetail(ui, z, hereZone, hereHubIdx, myFac, myClass, myP
   end
 
   local totalShown = #forYou + #coreList + #trainerList + #repairList + #vendorList + #forgeList
-  if totalShown == 0 then
+  local showTravel = (state.cat == "all" or state.cat == "core") and state.hubIdx == 0
+  local travelCount = showTravel and renderTransportSection(ui, z, myFac) or 0
+
+  if totalShown == 0 and travelCount == 0 then
     ui:Header(activeLabel, "0 matching")
     ui:Text("No services match this filter here. Try switching to All, picking another settlement, or toggling All factions in the footer.", "small")
     return
@@ -1160,6 +1417,60 @@ local function render(frame, snap)
     or "Jump to your current zone and settlement."
 
   ui:Place(bar, 28)
+
+  -- 1-click "Find Nearest..." strip (works from anywhere)
+  local nearBtns = {}
+  for _, nk in ipairs(NEAREST_KINDS) do
+    nearBtns[#nearBtns + 1] = {
+      text = nk.label,
+      color = state.nearestKind == nk.id and "green" or nil,
+      tip = nk.tip,
+      onClick = function()
+        local found, hops = findNearest(nk.id, snap)
+        if found then
+          state.nearestKind = nk.id
+          state.nearestEntry = found
+          state.nearestHops = hops
+          state.areaId = found.zone.areaId
+          state.hubIdx = found.hubIdx or 0
+          state.followHere = false
+          state.browsingZones = false
+          state.query = ""
+          pinEntry(found)
+        else
+          state.nearestKind = nil
+          state.nearestEntry = nil
+          ns.say("No friendly match found for " .. nk.label .. ".")
+        end
+        ns.RefreshIfShowing("services")
+      end,
+    }
+  end
+  ui:Buttons(nearBtns, 6)
+
+  if state.nearestEntry and qTrim == "" and not showingBrowser then
+    local ne = state.nearestEntry
+    local hopTxt = (state.nearestHops == 0) and "In your current zone"
+      or (state.nearestHops == 1 and "1 zone away" or (tostring(state.nearestHops) .. " zones away"))
+    local where = ne.hubName and (ne.hubName .. ", " .. ne.zone.name) or ne.zone.name
+    ui:Card({
+      icon = entryIcon(ne),
+      stripe = "green",
+      titleColor = "green",
+      title = "Nearest match: " .. ne.name .. (ne.sub ~= "" and (" <" .. ne.sub .. ">") or ""),
+      sub = hopTxt .. "  -  " .. where .. ((ne.x > 0 or ne.y > 0) and string.format(" (%.1f, %.1f)", ne.x, ne.y) or ""),
+      tag = "PINNED",
+      tagColor = "green",
+      button = {
+        text = "x",
+        tip = "Dismiss nearest highlight",
+        onClick = function()
+          state.nearestKind = nil; state.nearestEntry = nil
+          ns.RefreshIfShowing("services")
+        end,
+      },
+    })
+  end
 
   if qTrim ~= "" then
     renderSearch(ui, qTrim, hereZone, myFac, myClass, myProfs)
@@ -1251,7 +1562,7 @@ ev:SetScript("OnEvent", function()
   end
 end)
 
--- Expose clean test/debug surface
+-- Expose clean test/debug + cross-module API
 ns.Services = {
   state = state,
   ensureIndex = ensureIndex,
@@ -1259,5 +1570,16 @@ ns.Services = {
   zoneOrder = zoneOrder,
   detectHere = detectHere,
   pinEntry = pinEntry,
+  findNearest = findNearest,
+  openZone = function(name)
+    ensureIndex()
+    local z = type(name) == "string" and zoneByName[name:lower()]
+    if z then
+      state.areaId = z.areaId; state.hubIdx = 0; state.followHere = false; state.browsingZones = false; state.query = ""
+      if ns.openLedgerTab then ns.openLedgerTab("services") end
+      return true
+    end
+    return false
+  end,
   overlayStatus = function() return liveOverlayState, liveAddedCount end,
 }

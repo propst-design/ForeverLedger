@@ -34,6 +34,99 @@ local DCOL = { red = C.RED, orange = C.ORANGE, yellow = YELLOW, green = C.GREEN,
 local NOT_ZONES = { Dungeon = true, Dungeons = true, Raid = true, Raids = true, Seasonal = true,
   Battlegrounds = true, Miscellaneous = true, Class = true, Professions = true, Elite = true, Other = true }
 
+-- All 44 WoW: Forever leveling zones (40 Classic + 4 Forever new zones; see research/forever-world.md)
+-- { name, min, max, fac ("A"|"H"|"B"), cont, isNew, note }
+local LEVEL_ZONES = {
+  { "Zephras Isle",          1, 12, "B", "Forever", true,  "Skyborne start" },
+  { "Elwynn Forest",         1, 10, "A", "EK",      false },
+  { "Dun Morogh",            1, 10, "A", "EK",      false },
+  { "Teldrassil",            1, 10, "A", "Kalimdor",false },
+  { "Durotar",               1, 10, "H", "Kalimdor",false },
+  { "Mulgore",               1, 10, "H", "Kalimdor",false },
+  { "Tirisfal Glades",       1, 10, "H", "EK",      false },
+  { "Westfall",             10, 20, "A", "EK",      false },
+  { "Loch Modan",           10, 20, "A", "EK",      false },
+  { "Darkshore",            10, 20, "A", "Kalimdor",false },
+  { "Silverpine Forest",    10, 20, "H", "EK",      false },
+  { "The Barrens",          10, 25, "H", "Kalimdor",false },
+  { "Redridge Mountains",   15, 25, "A", "EK",      false },
+  { "Stonetalon Mountains", 15, 27, "B", "Kalimdor",false },
+  { "Ashenvale",            18, 30, "B", "Kalimdor",false },
+  { "Duskwood",             18, 30, "A", "EK",      false },
+  { "Wetlands",             20, 30, "A", "EK",      false },
+  { "Hillsbrad Foothills",  20, 30, "B", "EK",      false },
+  { "Thousand Needles",     25, 35, "B", "Kalimdor",false },
+  { "Alterac Mountains",    30, 40, "B", "EK",      false, "City of Dalaran dungeon" },
+  { "Arathi Highlands",     30, 40, "B", "EK",      false },
+  { "Desolace",             30, 40, "B", "Kalimdor",false },
+  { "Stranglethorn Vale",   30, 45, "B", "EK",      false },
+  { "Dustwallow Marsh",     35, 45, "B", "Kalimdor",false },
+  { "Badlands",             35, 45, "B", "EK",      false },
+  { "Swamp of Sorrows",     35, 45, "B", "EK",      false },
+  { "Riverglades",          35, 45, "B", "Forever", true,  "150+ quests, boat from Tanaris, Krol'dok Stronghold" },
+  { "Shen'dralas",          35, 45, "B", "Forever", true,  "Hidden zone between Mulgore and Desolace" },
+  { "Feralas",              40, 50, "B", "Kalimdor",false },
+  { "Tanaris",              40, 50, "B", "Kalimdor",false },
+  { "The Hinterlands",      40, 50, "B", "EK",      false },
+  { "Searing Gorge",        43, 50, "B", "EK",      false },
+  { "Azshara",              45, 55, "B", "Kalimdor",false },
+  { "Blasted Lands",        45, 55, "B", "EK",      false },
+  { "Un'Goro Crater",       48, 55, "B", "Kalimdor",false },
+  { "Felwood",              48, 55, "B", "Kalimdor",false },
+  { "Burning Steppes",      50, 58, "B", "EK",      false },
+  { "Western Plaguelands",  51, 58, "B", "EK",      false },
+  { "Eastern Plaguelands",  53, 60, "B", "EK",      false },
+  { "Winterspring",         53, 60, "B", "Kalimdor",false },
+  { "Silithus",             55, 60, "B", "Kalimdor",false },
+  { "Mount Hyjal",          55, 60, "B", "Forever", true,  "Guardians of Hyjal, Barrow Deeps & Hyjal Summit" },
+}
+
+local function recommendedZones(snap, triage)
+  local L = (snap and snap.level) or 1
+  if L >= 60 then return {} end
+  local fac = (snap and snap.faction == "Alliance") and "A" or ((snap and snap.faction == "Horde") and "H" or nil)
+  local heldByZone = {}
+  for _, z in ipairs((triage and triage.zones) or {}) do
+    heldByZone[z.z:lower()] = z
+  end
+  local dungsByZone = {}
+  for _, d in ipairs((ns.FOREVER and ns.FOREVER.dungeons) or {}) do
+    if L >= (d.min or 1) - 2 and L <= (d.max or 60) + 2 and d.zone then
+      local zl = d.zone:lower()
+      dungsByZone[#dungsByZone + 1] = { name = d.name, zl = zl, min = d.min, max = d.max }
+    end
+  end
+  local out = {}
+  for _, z in ipairs(LEVEL_ZONES) do
+    local name, lo, hi, zfac, cont, isNew, note = z[1], z[2], z[3], z[4], z[5], z[6], z[7]
+    if (not fac or zfac == "B" or zfac == fac) and L >= lo - 2 and L <= hi + 1 then
+      local mid = (lo + hi) * 0.5
+      local dist = math.abs(L - mid)
+      local held = heldByZone[name:lower()]
+      local score = 100 - dist * 6 + (held and (held.n * 8) or 0) + (isNew and 6 or 0)
+      local dNames = {}
+      local nl = name:lower():gsub("^the ", "")
+      for _, dg in ipairs(dungsByZone) do
+        if dg.zl:find(nl, 1, true) then dNames[#dNames + 1] = dg.name end
+      end
+      local fit, fitColor
+      if snap and snap.zone == name then fit, fitColor = "YOU'RE HERE", "green"
+      elseif L < lo then fit, fitColor = "STRETCH", "orange"
+      elseif L >= hi - 1 then fit, fitColor = "FINISHING", "blue"
+      else fit, fitColor = "SWEET SPOT", "green" end
+      out[#out + 1] = {
+        name = name, min = lo, max = hi, cont = cont, isNew = isNew, note = note,
+        held = held and held.n or 0, ready = held and held.ready or 0,
+        dungeons = dNames, fit = fit, fitColor = fitColor, score = score,
+      }
+    end
+  end
+  table.sort(out, function(a, b) return a.score > b.score end)
+  local top = {}
+  for i = 1, math.min(5, #out) do top[i] = out[i] end
+  return top
+end
+
 ------------------------------------------------------------------------------
 -- Triage: read the log once per snapshot (render and snapshot hook share it)
 ------------------------------------------------------------------------------
@@ -354,6 +447,35 @@ local function render(frame, snap)
       ui:Header(z.z ~= "" and z.z or "Other", z.n .. " quest" .. (z.n > 1 and "s" or "")
         .. (z.ready > 0 and (", " .. z.ready .. " ready") or "") .. ", " .. z.doable .. " doable")
       for _, q in ipairs(rest) do questCard(ui, q, false) end
+    end
+  end
+
+  -- Where to level next (Forever zone bracket guide)
+  local recs = recommendedZones(snap, t)
+  if #recs > 0 then
+    ui:Header("Where to level next", "Level " .. (snap.level or 1))
+    for _, rz in ipairs(recs) do
+      local bits = { rz.cont .. "  (Lv " .. rz.min .. "-" .. rz.max .. ")" }
+      if rz.isNew then bits[#bits + 1] = C.PURPLE .. "New in Forever|r" end
+      if rz.held > 0 then
+        bits[#bits + 1] = rz.held .. " in log" .. (rz.ready > 0 and (" (" .. rz.ready .. " ready)") or "")
+      end
+      if #rz.dungeons > 0 then bits[#bits + 1] = "Dungeons: " .. table.concat(rz.dungeons, ", ") end
+      if rz.note and #rz.dungeons == 0 then bits[#bits + 1] = rz.note end
+      ui:Card({
+        icon = ICONS.map,
+        stripe = rz.isNew and "purple" or rz.fitColor,
+        title = rz.name,
+        sub = table.concat(bits, "  -  "),
+        tag = rz.fit,
+        tagColor = rz.fitColor,
+        right = "Lv " .. rz.min .. "-" .. rz.max,
+        button = (ns.Services and ns.Services.openZone) and {
+          text = "Towns",
+          tip = "View settlements, trainers, vendors, and travel in " .. rz.name .. ".",
+          onClick = function() ns.Services.openZone(rz.name) end,
+        } or nil,
+      })
     end
   end
 

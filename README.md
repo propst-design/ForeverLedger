@@ -6,16 +6,16 @@ Your leveling companion for **World of Warcraft: Forever**. One window (minimap 
 
 - **Next moves**: a short to-do list built from your character, covering spells to train, talent points, repairs, quests ready to turn in and gear upgrades in your bags.
 - **Session**: XP and gold per hour, time to level, and rested XP.
-- **Checklist**: milestones from level 1 to 60.
-- **Quests**: your log grouped by zone and color, plus quests to drop or save for a group.
+- **To-Do**: per-character and account-wide notes (`/todo`), `!` pinned reminders, and live bag/alt progress bars for shopping/farming goals (e.g. `Runecloth x60`).
+- **Quests**: your log grouped by zone and color, quests to drop or save for a group, turn-in XP calculator, and a **Where to level next** zone guide across all 44 Forever zones.
 - **Spells and talents**: what to train now and what comes next, with exact Forever trainer costs, plus leveling talent picks for each spec. The spell list fills in the first time you open your class trainer.
 - **Gear**: durability, empty slots and upgrades waiting in your bags.
 - **Professions**: next rank, and how far to go.
 - **Gold**: a mount and training savings goal, plus what your bags are worth.
 - **Dungeons**: which Forever dungeons fit your level, quests to grab first, lockouts and an LFG line. With the Forever Dungeon Journal addon installed, it also shows loot for your class.
-- **Towns & Services** (`/town`, `/services`): look up available services, vendors, class & profession trainers, repair NPCs, flight masters, innkeepers, bankers, auctioneers, stable masters, barbers/transmogrifiers, mailboxes, and forges/anvils in any settlement, town, or zone (including all WoW: Forever zones). Auto-focuses your current town, highlights trainers for your class and professions, drops map pins with one click, and overlays live QuestieDB updates when installed.
-- **Characters**: all your characters and their gold at a glance.
-- **Endgame**: raid unlock countdown, attunements and reputations.
+- **Towns & Services** (`/town`, `/services`): look up available services, vendors, quartermasters, class & profession trainers, repair NPCs, flight masters, innkeepers, bankers, auctioneers, stable masters, barbers/transmogrifiers, mailboxes, forges/anvils, and boats/zeppelins/portals across all 50 Forever zones. Includes 1-click **Find Nearest** buttons, map pins, and live QuestieDB overlay.
+- **Characters**: all your characters, account gold, rested XP estimates, cross-alt profession cooldowns (*Mooncloth*, *Transmute*, *Salt Shaker*), and raid lockouts at a glance.
+- **Endgame**: raid unlock countdown, attunements, reputations, dungeon/raid key check, and class-aware raid consumables bag check.
 - **HUD** (`/hud`): movable and scalable native panels, top Info Bar, smart-fade action bars, square Minimap, Obsidian & Gold tooltips, unit frame overlays (with Off/2D/3D portraits and movable Target-of-Target), and a slim cast bar.
 - **Combat Nameplates**: Obsidian & Gold nameplate overlays with threat coloring, cast bars, debuffs, and PvP badges.
 - **Immersive Camera**: optional free-look, dynamic pitch, over-the-shoulder offset, and combat/NPC focus.

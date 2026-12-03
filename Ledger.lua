@@ -1006,7 +1006,74 @@ local function todoAddWidget(frame)
   return row
 end
 
-local function renderTodoList(ui, list, emptyMsg)
+-- Parse shopping/farming goals from To-Do text:
+--   "Runecloth x60", "60x Runecloth", "Farm Silk Cloth x 40" -> itemName, qty
+local function parseFarmGoal(text)
+  if type(text) ~= "string" then return nil end
+  local name, qty = text:match("^(.+)%s+[xX]%s*(%d+)$")
+  if not name then
+    qty, name = text:match("^(%d+)[xX]%s+(.+)$")
+  end
+  qty = tonumber(qty)
+  if not (name and qty and qty > 0) then return nil end
+  name = name:gsub("^%s+", ""):gsub("%s+$", "")
+  -- Strip optional leading verb ("Buy ", "Farm ", "Collect ", "Get ")
+  name = name:gsub("^[Bb]uy%s+", ""):gsub("^[Ff]arm%s+", ""):gsub("^[Cc]ollect%s+", ""):gsub("^[Gg]et%s+", "")
+  if #name < 2 then return nil end
+  return name, qty
+end
+
+local function scanBagNameCounts()
+  local counts, ids = {}, {}
+  local bags = NUM_BAG_SLOTS or 4
+  for bag = 0, bags do
+    local n = safe(C_Container and C_Container.GetContainerNumSlots, bag) or 0
+    for slot = 1, n do
+      local info = safe(C_Container and C_Container.GetContainerItemInfo, bag, slot)
+      local id = type(info) == "table" and info.itemID
+      local cnt = type(info) == "table" and (info.stackCount or 1) or 0
+      if id and cnt > 0 then
+        local nm = (C_Item and C_Item.GetItemNameByID and safe(C_Item.GetItemNameByID, id))
+          or (GetItemInfo and safe(GetItemInfo, id))
+        if type(nm) == "string" and nm ~= "" then
+          local nl = nm:lower()
+          counts[nl] = (counts[nl] or 0) + cnt
+          ids[nl] = ids[nl] or id
+        end
+      end
+    end
+  end
+  return counts, ids
+end
+
+local function countOwnedItem(itemName, bagCounts, bagIds)
+  local nl = itemName:lower()
+  local inBags = bagCounts[nl] or 0
+  local total = inBags
+  local id = bagIds[nl]
+  if not id and C_Item and C_Item.GetItemInfoInstant then
+    local resolved = safe(C_Item.GetItemInfoInstant, itemName)
+    if type(resolved) == "number" and resolved > 0 then id = resolved end
+  end
+  local altCount = 0
+  if id and Syndicator and Syndicator.API and Syndicator.API.GetInventoryInfoByItemID then
+    local ready = (not Syndicator.API.IsReady) or safe(Syndicator.API.IsReady)
+    if ready then
+      local sInfo = safe(Syndicator.API.GetInventoryInfoByItemID, id, true, true)
+      if type(sInfo) == "table" then
+        local sum = 0
+        for _, c in ipairs(sInfo.characters or {}) do
+          sum = sum + (c.bags or 0) + (c.bank or 0) + (c.mail or 0)
+        end
+        for _, g in ipairs(sInfo.guilds or {}) do sum = sum + (g.bank or 0) end
+        if sum > inBags then altCount = sum - inBags; total = sum end
+      end
+    end
+  end
+  return inBags, total, altCount
+end
+
+local function renderTodoList(ui, list, emptyMsg, bagCounts, bagIds)
   if #list == 0 then
     ui:Text(emptyMsg, "small")
     return
@@ -1016,12 +1083,24 @@ local function renderTodoList(ui, list, emptyMsg)
     for idx, it in ipairs(list) do
       if (pass == 1 and not it.done) or (pass == 2 and it.done) then
         local item, listRef, i = it, list, idx
+        local farmItem, farmNeed
+        if not item.done then farmItem, farmNeed = parseFarmGoal(item.text) end
+        local inBags, totalHave, altHave
+        if farmItem then
+          inBags, totalHave, altHave = countOwnedItem(farmItem, bagCounts, bagIds)
+        end
+        local rightTxt = item.done and "done" or (item.pin and "PINNED" or "")
+        local rightCol = item.done and "grey" or (item.pin and "orange" or "grey")
+        if farmItem and not item.done then
+          rightTxt = totalHave .. " / " .. farmNeed
+          rightCol = totalHave >= farmNeed and "green" or (totalHave > 0 and "blue" or "grey")
+        end
         ui:Check({
           checked = item.done,
           label = item.text,
-          color = item.pin and "gold" or "white",
-          right = item.done and "done" or (item.pin and "PINNED" or ""),
-          rightColor = item.done and "grey" or (item.pin and "orange" or "grey"),
+          color = (farmItem and totalHave >= farmNeed) and "green" or (item.pin and "gold" or "white"),
+          right = rightTxt,
+          rightColor = rightCol,
           onClick = function(checked)
             item.done = checked and true or nil
             ns.refreshLedger()
@@ -1031,6 +1110,16 @@ local function renderTodoList(ui, list, emptyMsg)
             ns.refreshLedger()
           end,
         })
+        if farmItem and not item.done then
+          local extra = altHave > 0 and (" (" .. inBags .. " bags + " .. altHave .. " bank/alts)") or " in bags"
+          ui:Bar({
+            label = farmItem .. extra,
+            value = math.min(totalHave, farmNeed),
+            max = farmNeed,
+            text = totalHave >= farmNeed and (totalHave .. " / " .. farmNeed .. "  READY") or (totalHave .. " / " .. farmNeed),
+            color = totalHave >= farmNeed and "green" or "blue",
+          })
+        end
       end
     end
   end
@@ -1039,6 +1128,7 @@ end
 local function renderTodos(frame, snap)
   local ui = UI.Begin(frame)
   local cList, aList = charTodos(), acctTodos()
+  local bagCounts, bagIds = scanBagNameCounts()
   local openN, pinN, doneN = 0, 0, 0
   for _, list in ipairs({ cList, aList }) do
     for _, it in ipairs(list) do
@@ -1053,15 +1143,15 @@ local function renderTodos(frame, snap)
     { label = "Done", value = doneN, color = doneN > 0 and "green" or "grey" },
   })
 
-  ui:Header("Add a note", "/todo <text>")
+  ui:Header("Add a note or shopping goal", "/todo <text>")
   ui:Place(todoAddWidget(frame), 26)
-  ui:Text("Start with ! (e.g. !Buy Silk Cloth) to pin a reminder to Next moves. Enter = Char, Shift+Enter = Account.", "small")
+  ui:Text("Start with ! to pin to Next moves. Add xQty (e.g. Runecloth x60) for a live bag/alt progress bar. Enter = Char, Shift+Enter = Account.", "small")
 
   ui:Header((snap and snap.name or "This character") .. "'s to-do", #cList > 0 and (#cList .. " item" .. (#cList == 1 and "" or "s")) or nil)
-  renderTodoList(ui, cList, "No notes for this character yet.")
+  renderTodoList(ui, cList, "No notes for this character yet.", bagCounts, bagIds)
 
   ui:Header("Account-wide", #aList > 0 and (#aList .. " shared") or "shared across all alts")
-  renderTodoList(ui, aList, "No account-wide notes yet.")
+  renderTodoList(ui, aList, "No account-wide notes yet.", bagCounts, bagIds)
   ui:Finish()
 end
 
@@ -1933,9 +2023,12 @@ end
 local boot = CreateFrame("Frame")
 boot:RegisterEvent("PLAYER_LOGIN")
 boot:RegisterEvent("QUEST_LOG_UPDATE")
+boot:RegisterEvent("BAG_UPDATE_DELAYED")
 boot:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     buildMinimapButton()
+  elseif event == "BAG_UPDATE_DELAYED" then
+    ns.RefreshIfShowing("checklist")
   elseif win and win:IsShown() and not boot.pending and C_Timer then
     boot.pending = true
     C_Timer.After(1, function() boot.pending = false; ns.refreshLedger() end)

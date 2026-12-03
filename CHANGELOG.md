@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.2.0
+
+- **Towns & Services — Find Nearest, Transport & Quartermasters** (`Modules/Services.lua`):
+  - Added a 1-click **Find Nearest** bar (**Nearest Repair**, **Nearest Mail**, **Nearest Bank/AH**, **Nearest Flight**, **My Class**, **My Prof**) that checks your current zone by distance first and then traverses neighboring zones (including boats, zeppelins, and Forever routes), jumping to and pinning the closest match.
+  - Added **Transport & Travel** cards inside each zone showing boats, zeppelins, trams, and portals (including Forever's Zephras Isle and Riverglades routes) with one-click **Pin**.
+  - Added `QUARTERMASTER`, `REAGENTS`, and `BAGS` role tags so reputation/supply quartermasters and specialty merchants stand out immediately.
+- **Quests — Where to Level Next** (`Modules/Quests.lua`):
+  - Added a Forever 44-zone leveling bracket guide showing the best zones for your level, quests already in your log, nearby Forever dungeons in bracket, and a 1-click **Towns** button to jump straight to that zone's services.
+- **Characters — Cross-Alt Cooldowns & Lockouts** (`Modules/Characters.lua`):
+  - Tracks long profession cooldowns (*Mooncloth*, *Transmute*, *Salt Shaker*, *Snowmaster 9000*) and active raid/dungeon lockouts (`GetSavedInstanceInfo`) across every character on the account, with a **Next moves** alert when an alt's craft cooldown comes ready.
+- **Endgame — Dungeon Keys & Raid Consumables Check** (`Modules/Endgame.lua`):
+  - Scans your bags at 50+ for major dungeon/raid keys (*Drakefire Amulet*, *Seal of Ascension*, *Shadowforge Key*, *Skeleton Key*, *Key to the City*, *Crescent Key*) and at 55+ for class-aware raid consumables (healing/mana potions, bandages, flasks/elixirs, protection potions, food/water, and class reagents).
+- **Gold — What's Eating Your Bags & Stale Quest Items** (`Modules/Gold.lua`):
+  - Added a category-by-category bag slot breakdown (Trade Goods, Consumables, Gear, Quest Items, Grey Junk) plus a **Stale Quest Item** check flagging quest items not referenced by any active quest objective.
+- **To-Do — Shopping & Farming Progress Bars** (`Ledger.lua`):
+  - Any To-Do note with a quantity (e.g. `Runecloth x60`, `40x Silk Cloth`, `!Arcanite Bar x12`) now renders a live progress bar counting your bags (and bank/alts via `Syndicator` when installed), turning green when ready.
+
 ## 3.1.0
 
 - **Towns & Services Directory** (`Modules/Services.lua`, `ServicesData.lua`, `/town`, `/services`):

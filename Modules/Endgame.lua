@@ -299,6 +299,87 @@ local function render(frame, snap)
       ICONS.key, "Seal of Ascension", "You have the UBRS key.")
   end
 
+  -- Raid prep: Keys & Consumables bag scanner (keys always at 50+; full consumables at 55+)
+  local function bagCount(ids)
+    local total = 0
+    for _, id in ipairs(ids) do
+      local n = (C_Item and C_Item.GetItemCount and safe(C_Item.GetItemCount, id))
+        or (GetItemCount and safe(GetItemCount, id)) or 0
+      if type(n) == "number" and n > 0 then total = total + n end
+    end
+    return total
+  end
+  if s.level >= 50 then
+    local RAID_KEYS = {
+      { name = "Drakefire Amulet",  ids = { 16309 }, where = "Onyxia's Lair",          req = 60 },
+      { name = "Seal of Ascension", ids = { 12344 }, where = "Upper Blackrock Spire",  req = 58 },
+      { name = "Shadowforge Key",   ids = { 11000 }, where = "Blackrock Depths",       req = 52 },
+      { name = "Skeleton Key",      ids = { 13704 }, where = "Scholomance",            req = 58 },
+      { name = "Key to the City",   ids = { 12382 }, where = "Stratholme Service Gate",req = 58 },
+      { name = "Crescent Key",      ids = { 18249 }, where = "Dire Maul North / West", req = 56 },
+    }
+    local keysHave = 0
+    for _, k in ipairs(RAID_KEYS) do
+      k.have = bagCount(k.ids) > 0
+      if k.have then keysHave = keysHave + 1 end
+    end
+    ui:Header("Dungeon & raid keys", keysHave .. " / " .. #RAID_KEYS .. " in bags")
+    for _, k in ipairs(RAID_KEYS) do
+      ui:Card({
+        icon = ICONS.key,
+        stripe = k.have and "green" or (s.level >= k.req and "orange" or "grey"),
+        title = k.name,
+        sub = k.where,
+        tag = k.have and "IN BAGS" or "MISSING",
+        tagColor = k.have and "green" or (s.level >= k.req and "orange" or "grey"),
+        dim = not k.have and s.level < k.req,
+      })
+    end
+  end
+  if s.level >= 55 then
+    local cf = snap.classFile or ""
+    local usesMana = (cf ~= "WARRIOR" and cf ~= "ROGUE")
+    local checks = {
+      { name = "Healing Potions",    ids = { 13446, 3928, 1710 }, target = 5, icon = ICONS.alchemy, note = "Major / Superior / Greater Healing" },
+      { name = "Bandages",           ids = { 14530, 14529, 8545 }, target = 10, icon = ICONS.bandage, note = "Heavy Runecloth / Runecloth / Heavy Mageweave" },
+      { name = "Flasks & Elixirs",   ids = { 13510, 13511, 13512, 13452, 13454, 9155, 13445, 9264, 20007, 13453, 9206 }, target = 2, icon = ICONS.alchemy, note = "Titans, Wisdom, Supreme Power, Mongoose, Arcane, Giants, Defense" },
+      { name = "Protection Potions", ids = { 13457, 13458, 13459, 13456, 13461 }, target = 2, icon = ICONS.alchemy, note = "Greater Fire / Nature / Shadow / Frost / Arcane" },
+      { name = "Raid Food & Water",  ids = { 13931, 13928, 18254, 21023, 20452, 8079, 8766 }, target = 5, icon = ICONS.cooking, note = "Nightfin, Squid, Runn Tum, Dumplings, Water" },
+    }
+    if usesMana then
+      table.insert(checks, 2, { name = "Mana Potions", ids = { 13444, 13443, 6149 }, target = 5, icon = ICONS.alchemy, note = "Major / Superior / Greater Mana" })
+    end
+    local CLASS_REAG = {
+      WARLOCK = { name = "Soul Shards",       ids = { 6265 }, target = 15, icon = ICONS.shard, note = "Summons, Healthstones, Soulstones" },
+      MAGE    = { name = "Arcane / Portals",  ids = { 17020, 17031, 17032 }, target = 10, icon = ICONS.alchemy, note = "Arcane Powder, Runes of Teleportation / Portals" },
+      PRIEST  = { name = "Sacred Candles",    ids = { 17029, 17028 }, target = 10, icon = ICONS.alchemy, note = "Prayer of Fortitude / Spirit" },
+      SHAMAN  = { name = "Ankhs",             ids = { 17030 }, target = 3, icon = ICONS.alchemy, note = "Reincarnation" },
+      PALADIN = { name = "Symbols",           ids = { 21177, 17033 }, target = 10, icon = ICONS.alchemy, note = "Symbol of Kings / Divinity" },
+      DRUID   = { name = "Wild Seeds/Berries",ids = { 17026, 17038, 17037 }, target = 10, icon = ICONS.herbalism, note = "Gift of the Wild & Rebirth" },
+      ROGUE   = { name = "Blinding / Flash",  ids = { 5530, 5140 }, target = 10, icon = ICONS.alchemy, note = "Blind & Vanish" },
+    }
+    if CLASS_REAG[cf] then checks[#checks + 1] = CLASS_REAG[cf] end
+    local readyN = 0
+    for _, c in ipairs(checks) do
+      c.have = bagCount(c.ids)
+      if c.have >= c.target then readyN = readyN + 1 end
+    end
+    ui:Header("Raid consumables check", readyN .. " / " .. #checks .. " stocked")
+    for _, c in ipairs(checks) do
+      local ok = c.have >= c.target
+      local some = c.have > 0
+      ui:Card({
+        icon = c.icon,
+        stripe = ok and "green" or (some and "orange" or "red"),
+        title = c.name,
+        sub = c.note,
+        tag = ok and "STOCKED" or (some and "LOW" or "MISSING"),
+        tagColor = ok and "green" or (some and "orange" or "red"),
+        right = c.have .. " / " .. c.target,
+      })
+    end
+  end
+
   -- Reputation goals
   ui:Header("Reputation goals")
   for _, r in ipairs(s.reps) do
@@ -390,6 +471,7 @@ end)
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ACHIEVEMENT_EARNED")
 ev:RegisterEvent("UPDATE_FACTION")
+ev:RegisterEvent("BAG_UPDATE_DELAYED")
 ev:SetScript("OnEvent", function(_, event)
   if event == "ACHIEVEMENT_EARNED" then legacyCache = nil end
   ns.RefreshIfShowing("endgame")

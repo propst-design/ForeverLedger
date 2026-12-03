@@ -45,6 +45,129 @@ local function ago(t)
   return math.floor(d / 86400) .. "d ago"
 end
 
+local function fmtLeft(secs)
+  secs = math.floor(secs or 0)
+  if secs <= 0 then return "Ready" end
+  local d = math.floor(secs / 86400)
+  local h = math.floor((secs % 86400) / 3600)
+  local m = math.floor((secs % 3600) / 60)
+  if d > 0 then return d .. "d " .. h .. "h" end
+  if h > 0 then return h .. "h " .. m .. "m" end
+  return math.max(1, m) .. "m"
+end
+
+-- Long Classic/Forever profession cooldowns tracked across characters
+local SPELL_CDS = {
+  { key = "mooncloth", label = "Mooncloth", prof = "Tailoring", ids = { 18560 } },
+  { key = "transmute", label = "Transmute", prof = "Alchemy",
+    ids = { 17187, 17562, 17560, 17559, 17561, 17564, 17563, 17565, 17566, 11479, 11480 } },
+}
+local ITEM_CDS = {
+  { key = "saltshaker", label = "Salt Shaker", prof = "Leatherworking", id = 15846 },
+  { key = "snowmaster", label = "Snowmaster 9000", prof = "Engineering", id = 17716 },
+}
+
+local function spellCooldownRemaining(spellId)
+  local start, dur
+  if C_Spell and C_Spell.GetSpellCooldown then
+    local info = safe(C_Spell.GetSpellCooldown, spellId)
+    if type(info) == "table" then start, dur = info.startTime, info.duration end
+  elseif GetSpellCooldown then
+    start, dur = safe(GetSpellCooldown, spellId)
+  end
+  if not (start and dur) or (ns.readable and not ns.readable(start, dur)) then return nil end
+  if type(start) ~= "number" or type(dur) ~= "number" then return nil end
+  if start <= 0 or dur <= 60 then return 0 end
+  local gt = safe(GetTime) or 0
+  return math.max(0, math.floor((start + dur) - gt))
+end
+
+local function itemCooldownRemaining(itemId)
+  local start, dur
+  if C_Container and C_Container.GetItemCooldown then
+    start, dur = safe(C_Container.GetItemCooldown, itemId)
+  elseif GetItemCooldown then
+    start, dur = safe(GetItemCooldown, itemId)
+  end
+  if not (start and dur) or (ns.readable and not ns.readable(start, dur)) then return nil end
+  if type(start) ~= "number" or type(dur) ~= "number" then return nil end
+  if start <= 0 or dur <= 60 then return 0 end
+  local gt = safe(GetTime) or 0
+  return math.max(0, math.floor((start + dur) - gt))
+end
+
+local function knowsAnySpell(ids)
+  for _, id in ipairs(ids) do
+    local ok = (IsPlayerSpell and safe(IsPlayerSpell, id))
+      or (IsSpellKnown and safe(IsSpellKnown, id))
+    if ok then return true end
+  end
+  return false
+end
+
+local function hasBagItem(itemId)
+  if C_Item and C_Item.GetItemCount then
+    local n = safe(C_Item.GetItemCount, itemId)
+    if type(n) == "number" and n > 0 then return true end
+  elseif GetItemCount then
+    local n = safe(GetItemCount, itemId)
+    if type(n) == "number" and n > 0 then return true end
+  end
+  return false
+end
+
+local function collectCooldowns(profs)
+  local profSet = {}
+  for _, p in ipairs(profs or {}) do if p.n then profSet[p.n] = p.v or 0 end end
+  local cds, t = {}, now()
+  for _, sc in ipairs(SPELL_CDS) do
+    if profSet[sc.prof] and profSet[sc.prof] >= 200 then
+      local known = knowsAnySpell(sc.ids)
+      local bestRem
+      for _, id in ipairs(sc.ids) do
+        local rem = spellCooldownRemaining(id)
+        if rem and rem > 0 and (not bestRem or rem > bestRem) then bestRem = rem end
+      end
+      if bestRem and bestRem > 0 then
+        cds[#cds + 1] = { key = sc.key, label = sc.label, prof = sc.prof, readyAt = t + bestRem }
+      elseif known then
+        cds[#cds + 1] = { key = sc.key, label = sc.label, prof = sc.prof, readyAt = 0 }
+      end
+    end
+  end
+  for _, ic in ipairs(ITEM_CDS) do
+    if hasBagItem(ic.id) then
+      local rem = itemCooldownRemaining(ic.id)
+      if rem and rem > 0 then
+        cds[#cds + 1] = { key = ic.key, label = ic.label, prof = ic.prof, readyAt = t + rem }
+      elseif rem == 0 then
+        cds[#cds + 1] = { key = ic.key, label = ic.label, prof = ic.prof, readyAt = 0 }
+      end
+    end
+  end
+  return cds
+end
+
+local function collectLockouts()
+  local out, t = {}, now()
+  local n = GetNumSavedInstances and safe(GetNumSavedInstances) or 0
+  if type(n) ~= "number" or n <= 0 then return out end
+  for i = 1, n do
+    local name, _, reset, _, locked, extended, _, isRaid, maxP, _, numEnc, encProg = safe(GetSavedInstanceInfo, i)
+    if name and (locked or extended) and type(reset) == "number" and reset > 0 then
+      out[#out + 1] = {
+        name = name,
+        resetAt = t + reset,
+        isRaid = isRaid and true or false,
+        maxPlayers = tonumber(maxP) or 0,
+        done = tonumber(encProg) or 0,
+        total = tonumber(numEnc) or 0,
+      }
+    end
+  end
+  return out
+end
+
 -- Rested XP estimate for an offline character, as {xp, pctOfLevel, capped}
 local function restedEstimate(r, isCurrent)
   if (r.level or 0) >= MAX_LEVEL or not r.xpMax or r.xpMax <= 0 then return end
@@ -73,12 +196,16 @@ ns.RegisterSnapshotHook(function(snap)
     if PROFESSIONS[s.n] then profs[#profs + 1] = { n = s.n, v = s.v, max = s.max } end
   end
   local resting = safe(IsResting)
+  local prev = db().roster[currentKey(snap)]
+  local cds = collectCooldowns(profs)
+  if #cds == 0 and prev and prev.cooldowns then cds = prev.cooldowns end
+  local locks = collectLockouts()
   local r = {
     name = snap.name, realm = snap.realm, faction = snap.faction,
     class = snap.class, classFile = snap.classFile, level = snap.level,
     money = snap.money or 0, xp = snap.xp, xpMax = snap.xpMax,
     rested = snap.rested or 0, resting = resting and true or false, restedAt = snap.time,
-    zone = snap.zone, professions = profs, updated = snap.time,
+    zone = snap.zone, professions = profs, cooldowns = cds, lockouts = locks, updated = snap.time,
   }
   db().roster[currentKey(snap)] = r
   -- Small account summary for the website (one entry per character)
@@ -315,6 +442,51 @@ render = function(frame, snap)
     end
   end
 
+  -- Cross-alt profession cooldowns & active raid/dungeon lockouts
+  local cdRows, lockRows = {}, {}
+  local tNow = now()
+  for _, r in ipairs(list) do
+    for _, cd in ipairs(r.cooldowns or {}) do
+      local left = math.max(0, (cd.readyAt or 0) - tNow)
+      cdRows[#cdRows + 1] = { char = r, label = cd.label, prof = cd.prof, left = left }
+    end
+    for _, lk in ipairs(r.lockouts or {}) do
+      local left = (lk.resetAt or 0) - tNow
+      if left > 0 then
+        lockRows[#lockRows + 1] = { char = r, lk = lk, left = left }
+      end
+    end
+  end
+  if #cdRows > 0 or #lockRows > 0 then
+    table.sort(cdRows, function(a, b) return a.left < b.left end)
+    table.sort(lockRows, function(a, b) return a.left < b.left end)
+    ui:Header("Cooldowns & Lockouts", (#cdRows + #lockRows) .. " tracked")
+    for _, row in ipairs(cdRows) do
+      local ready = row.left <= 0
+      ui:Card({
+        icon = ns.UI.ProfessionIcon(row.prof),
+        stripe = ready and "green" or "blue",
+        title = row.label .. "  -  " .. classColor(row.char.classFile) .. (row.char.name or "?") .. "|r",
+        sub = row.prof .. (ready and " cooldown is ready to craft" or (" ready in " .. fmtLeft(row.left))),
+        tag = ready and "READY" or fmtLeft(row.left),
+        tagColor = ready and "green" or "blue",
+      })
+    end
+    for _, row in ipairs(lockRows) do
+      local lk = row.lk
+      local prog = (lk.total and lk.total > 0) and (lk.done .. "/" .. lk.total .. " bosses  -  ") or ""
+      ui:Card({
+        icon = lk.isRaid and ns.UI.ICONS.dragon or ns.UI.ICONS.key,
+        stripe = lk.isRaid and "purple" or "orange",
+        title = lk.name .. "  -  " .. classColor(row.char.classFile) .. (row.char.name or "?") .. "|r",
+        sub = prog .. "Resets in " .. fmtLeft(row.left),
+        tag = lk.isRaid and "RAID" or "LOCKED",
+        tagColor = lk.isRaid and "purple" or "orange",
+        right = fmtLeft(row.left),
+      })
+    end
+  end
+
   -- One card per character
   ui:Header("Characters", #list .. " on this account")
   for _, r in ipairs(list) do
@@ -368,16 +540,31 @@ end
 
 ns.RegisterTab({ id = "characters", title = "Characters", order = 70, icon = "Interface\\Icons\\INV_Misc_Head_Human_01", render = render })
 
--- Advice: an alt sitting on full rested XP is free levelling
+-- Advice: an alt sitting on full rested XP or a ready profession cooldown
 ns.RegisterAdvice(function(snap, done, add)
   local curKey = currentKey(snap)
+  local tNow = now()
+  local restedAdded, cdAdded = false, false
   for key, r in pairs(db().roster) do
     if key ~= curKey then
-      local _, _, capped = restedEstimate(r, false)
-      if capped then
-        add(3, (r.name or "An alt") .. " has full rested XP", "Estimated 150% of a level banked. Play them when you want fast levels.", ns.UI.ICONS.sleep)
-        return
+      if not restedAdded then
+        local _, _, capped = restedEstimate(r, false)
+        if capped then
+          add(3, (r.name or "An alt") .. " has full rested XP", "Estimated 150% of a level banked. Play them when you want fast levels.", ns.UI.ICONS.sleep)
+          restedAdded = true
+        end
       end
+      if not cdAdded then
+        for _, cd in ipairs(r.cooldowns or {}) do
+          if (cd.readyAt or 0) <= tNow then
+            add(3, (r.name or "An alt") .. ": " .. (cd.label or "Craft") .. " ready",
+              (cd.prof or "Profession") .. " cooldown is off cooldown on " .. (r.name or "your alt") .. ".", ns.UI.ProfessionIcon(cd.prof))
+            cdAdded = true
+            break
+          end
+        end
+      end
+      if restedAdded and cdAdded then return end
     end
   end
 end)
@@ -385,4 +572,6 @@ end)
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_MONEY")
 ev:RegisterEvent("PLAYER_UPDATE_RESTING")
+ev:RegisterEvent("UPDATE_INSTANCE_INFO")
+ev:RegisterEvent("TRADE_SKILL_UPDATE")
 ev:SetScript("OnEvent", function() ns.RefreshIfShowing("characters") end)

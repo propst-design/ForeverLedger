@@ -16,7 +16,7 @@ local ENCHANT_MATS = { [10940] = 1, [11083] = 1, [11137] = 1, [11176] = 1, [1620
   [10938] = 1, [10939] = 1, [10998] = 1, [11082] = 1, [11134] = 1, [11135] = 1, [11174] = 1, [11175] = 1, -- essences
   [16202] = 1, [16203] = 1, [10978] = 1, [11084] = 1, [11138] = 1, [11139] = 1, [11177] = 1, [11178] = 1, -- shards
   [14343] = 1, [14344] = 1, [20725] = 1 }
-local CLASS_TRADE, CLASS_RECIPE, CLASS_WEAPON, CLASS_ARMOR = 7, 9, 2, 4
+local CLASS_CONSUMABLE, CLASS_TRADE, CLASS_RECIPE, CLASS_WEAPON, CLASS_ARMOR, CLASS_QUEST = 0, 7, 9, 2, 4, 12
 
 local function goldStore()
   local s = ns.charStore()
@@ -74,10 +74,27 @@ function M.scanBags()
       end
     end
   end
-  local r = { junk = {}, ah = {}, gear = {}, vendor = {}, junkValue = 0, vendorValue = 0, ahValue = 0,
-    matStacks = 0, pending = pending, items = #order }
+  local r = { junk = {}, ah = {}, gear = {}, vendor = {}, questItems = {},
+    junkValue = 0, vendorValue = 0, ahValue = 0,
+    matStacks = 0, pending = pending, items = #order,
+    slots = { total = 0, trade = 0, gear = 0, consumable = 0, quest = 0, junk = 0, other = 0 } }
   for _, e in ipairs(order) do
     e.value = (e.noValue and 0 or e.sell) * e.count
+    r.slots.total = r.slots.total + e.stacks
+    if e.classID == CLASS_QUEST then
+      r.slots.quest = r.slots.quest + e.stacks
+      r.questItems[#r.questItems + 1] = e
+    elseif e.quality == 0 and e.value > 0 then
+      r.slots.junk = r.slots.junk + e.stacks
+    elseif e.classID == CLASS_TRADE or e.classID == CLASS_RECIPE or CLOTH[e.id] or ENCHANT_MATS[e.id] then
+      r.slots.trade = r.slots.trade + e.stacks
+    elseif e.classID == CLASS_WEAPON or e.classID == CLASS_ARMOR then
+      r.slots.gear = r.slots.gear + e.stacks
+    elseif e.classID == CLASS_CONSUMABLE then
+      r.slots.consumable = r.slots.consumable + e.stacks
+    else
+      r.slots.other = r.slots.other + e.stacks
+    end
     if CLOTH[e.id] then e.kind = "cloth"
     elseif ENCHANT_MATS[e.id] then e.kind = "enchanting"
     elseif e.classID == CLASS_TRADE then e.kind = "trade"
@@ -370,8 +387,68 @@ local function render(frame, snap)
     end
   end
 
-  -- Bags
+  -- Bags: category breakdown + stale quest item check
   local b = M.scanBags()
+  if b.slots and b.slots.total > 0 then
+    local bagCap = math.max(b.slots.total, (snap and snap.bagTotal) or b.slots.total)
+    ui:Header("What's eating your bags", b.slots.total .. " / " .. bagCap .. " slots used")
+    local cats = {
+      { label = "Trade Goods & Recipes", n = b.slots.trade,      color = "orange" },
+      { label = "Consumables",           n = b.slots.consumable, color = "green" },
+      { label = "Gear (Weapons / Armor)",n = b.slots.gear,       color = "blue" },
+      { label = "Quest Items",           n = b.slots.quest,      color = "purple" },
+      { label = "Grey Junk",             n = b.slots.junk,       color = "grey" },
+    }
+    for _, c in ipairs(cats) do
+      if c.n > 0 then
+        ui:Bar({
+          label = c.label,
+          value = c.n,
+          max = bagCap,
+          text = c.n .. " slot" .. (c.n == 1 and "" or "s"),
+          color = c.color,
+        })
+      end
+    end
+    -- Check quest items against active quest titles & objectives
+    if #(b.questItems or {}) > 0 then
+      local activeText = {}
+      for _, q in ipairs((snap and snap.quests) or {}) do
+        if q.n then activeText[#activeText + 1] = q.n:lower() end
+        if q.id and C_QuestLog and C_QuestLog.GetQuestObjectives then
+          local objs = safe(C_QuestLog.GetQuestObjectives, q.id)
+          for _, o in ipairs(type(objs) == "table" and objs or {}) do
+            if type(o) == "table" and type(o.text) == "string" then
+              activeText[#activeText + 1] = o.text:lower()
+            end
+          end
+        end
+      end
+      local haystack = table.concat(activeText, "\n")
+      local stale = {}
+      for _, qi in ipairs(b.questItems) do
+        local qn = (qi.name or ""):lower()
+        if qn ~= "" and not haystack:find(qn, 1, true) then
+          stale[#stale + 1] = qi
+        end
+      end
+      if #stale > 0 then
+        for i = 1, math.min(5, #stale) do
+          local qi = stale[i]
+          ui:Card({
+            icon = itemIcon(qi.id),
+            stripe = "orange",
+            title = itemTitle(qi),
+            sub = "Not listed in any active quest objective — check if from a dropped or finished quest.",
+            tag = "STALE QUEST?",
+            tagColor = "orange",
+            right = qi.stacks .. " slot" .. (qi.stacks == 1 and "" or "s"),
+          })
+        end
+      end
+    end
+  end
+
   local tailor, enchanter = hasSkill(snap, "Tailoring"), hasSkill(snap, "Enchanting")
   ui:Header("Bags: worth selling", b.pending > 0 and (b.pending .. " items still loading")
     or ("vendor value " .. ns.money(b.ahValue + b.vendorValue + b.junkValue)))
