@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.3.1
+
+- **Talents — Published WoW: Forever PvP Meta Cross-Check (71 Spec Templates, 36 PvP)** (`talent-builds.json`, `TalentData.lua`):
+  - Cross-checked PvP templates against published WoW: Forever PvP guides and meta splits (Timesaver, Mobalytics, ConquestCapped, AOTC, and community planners), expanding to **71 validated 51-point templates** (**36 PvP** + **35 PvE/Leveling**).
+  - Updated **Warrior** to published `35/16/0` Arms BG (*Bloodthrill* + *Piercing Howl*) and `35/11/5` Arms/Iron Will solo-queue (keeping *Piercing Howl* + *Iron Will*); **Paladin** Ret PvP to `0/19/32` (*Templar's Bulwark* + *Swift Judgement* + *Unsealed Wrath*); **Mage** Elemental Shatter to `0/21/30` (*Blast Wave* + *Heating Up* + *Cold Snap*) and added `21/0/30` *PoM-Frost Shatter*; **Rogue** added `16/7/28` *CB / Hemo / Prep*; **Priest** added `26/3/22` *Penance / Silence Hybrid* and aligned Disc BG Healer to `35/16/0` (*Holy Nova* + *Blessed Recovery*); **Hunter** aligned MM/Surv to `0/33/18` and added `0/40/11` *Lone Wolf BG Sniper*; **Shaman** added `0/27/24` *Enh / Nature's Swiftness*; **Druid** aligned Balance/Resto FC to `21/0/30` and upgraded *Restokin* to `31/0/20` (*Moonkin Form* + *Swiftmend*).
+
 ## 3.3.0
 
 - **Talents — 66 Spec Templates (31 PvP + 35 PvE/Leveling) & Category Filters** (`talent-builds.json`, `build-talents.js`, `TalentData.lua`, `Modules/Talents.lua`):
