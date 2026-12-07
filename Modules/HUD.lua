@@ -1061,10 +1061,18 @@ local function enhanceUnitTooltip(tt)
   -- Class-colored player name
   if UnitIsPlayer and safe(UnitIsPlayer, unit) and UnitClass then
     local _, classFile = safe(UnitClass, unit)
-    local cc = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
+    local cr, cg, cb
+    if classFile ~= nil and C_ClassColor and C_ClassColor.GetClassColor then
+      local col = safe(C_ClassColor.GetClassColor, classFile)
+      if col and col.r ~= nil then cr, cg, cb = col.r, col.g, col.b end
+    end
+    if cr == nil and classFile ~= nil and readable(classFile) and RAID_CLASS_COLORS then
+      local cc = RAID_CLASS_COLORS[classFile]
+      if cc and cc.r ~= nil then cr, cg, cb = cc.r, cc.g, cc.b end
+    end
     local line1 = _G[tt:GetName() .. "TextLeft1"]
-    if cc and line1 and line1.SetTextColor then
-      safe(line1.SetTextColor, line1, cc.r, cc.g, cc.b)
+    if cr ~= nil and line1 and line1.SetTextColor then
+      safe(line1.SetTextColor, line1, cr, cg, cb)
     end
     if GetGuildInfo then
       local guild = safe(GetGuildInfo, unit)
@@ -1467,11 +1475,12 @@ local function getUnitClassFile(unit)
 end
 
 local function getClassColor(classFile)
-  if not classFile then return nil end
+  if classFile == nil then return nil end
   if C_ClassColor and C_ClassColor.GetClassColor then
     local col = safe(C_ClassColor.GetClassColor, classFile)
-    if col and col.r then return col.r, col.g, col.b end
+    if col and col.r ~= nil then return col.r, col.g, col.b end
   end
+  if not readable(classFile) then return nil end
   local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
   if cc and cc.r then return cc.r, cc.g, cc.b end
   return nil
@@ -1481,17 +1490,19 @@ local function getUnitHealthColor(unit)
   if UnitIsDeadOrGhost and safe(UnitIsDeadOrGhost, unit) then
     return 0.42, 0.44, 0.48
   end
-  local cf = getUnitClassFile(unit)
-  if cf then
-    local r, g, b = getClassColor(cf)
-    if r then return r, g, b end
+  if unit == "player" or safe(UnitIsPlayer, unit) then
+    local _, cf = safe(UnitClass, unit)
+    if cf ~= nil then
+      local r, g, b = getClassColor(cf)
+      if r ~= nil then return r, g, b end
+    end
   end
   if unit == "pet" then
     return 0.28, 0.78, 0.46
   end
   if UnitReaction then
     local r = safe(UnitReaction, unit, "player")
-    local rc = r and REACTION_COLORS[r]
+    local rc = r and readable(r) and REACTION_COLORS[r]
     if rc then return rc[1], rc[2], rc[3] end
   end
   return 0.30, 0.77, 0.42
@@ -1512,11 +1523,132 @@ local function getUnitBadge(unit)
     lvlStr = tostring(lvl)
   end
   local suf = ""
-  if cls == "worldboss" then lvlStr = "??"; suf = "B"
-  elseif cls == "elite" then suf = "+"
-  elseif cls == "rareelite" then suf = "R+"
-  elseif cls == "rare" then suf = "R" end
+  if readable(cls) then
+    if cls == "worldboss" then lvlStr = "??"; suf = "B"
+    elseif cls == "elite" then suf = "+"
+    elseif cls == "rareelite" then suf = "R+"
+    elseif cls == "rare" then suf = "R" end
+  end
   return "|cffe0a940" .. lvlStr .. suf .. "|r"
+end
+
+local PVP_STYLES = {
+  ffa = {
+    atlas = "UI-HUD-UnitFrame-Player-PVP-FFAIcon",
+    tex = "Interface\\TargetingFrame\\UI-PVP-FFA",
+    border = { 0.95, 0.52, 0.18, 0.95 },
+    label = "|cffffa040FFA|r",
+  },
+  Horde = {
+    atlas = "UI-HUD-UnitFrame-Player-PVP-HordeIcon",
+    tex = "Interface\\TargetingFrame\\UI-PVP-Horde",
+    border = { 0.84, 0.24, 0.24, 0.95 },
+    label = "|cfff06860PVP|r",
+  },
+  Alliance = {
+    atlas = "UI-HUD-UnitFrame-Player-PVP-AllianceIcon",
+    tex = "Interface\\TargetingFrame\\UI-PVP-Alliance",
+    border = { 0.30, 0.58, 0.96, 0.95 },
+    label = "|cff68a8ffPVP|r",
+  },
+  neutral = {
+    atlas = "UI-HUD-UnitFrame-Player-PVP-FFAIcon",
+    tex = "Interface\\TargetingFrame\\UI-PVP-FFA",
+    border = { 0.88, 0.28, 0.26, 0.95 },
+    label = "|cfff07066PVP|r",
+  },
+}
+
+local function getPlayerPvPState()
+  local isFFA = UnitIsPVPFreeForAll and safe(UnitIsPVPFreeForAll, "player")
+  if not readable(isFFA) then isFFA = false end
+  local isPvP = UnitIsPVP and safe(UnitIsPVP, "player")
+  if not readable(isPvP) then isPvP = false end
+  if not (isPvP or isFFA) then
+    return false, nil, nil
+  end
+  local kind
+  if isFFA then
+    kind = "ffa"
+  else
+    local fac = UnitFactionGroup and safe(UnitFactionGroup, "player")
+    if readable(fac) and (fac == "Horde" or fac == "Alliance") then
+      kind = fac
+    else
+      kind = "neutral"
+    end
+  end
+  local running = nil
+  if IsPVPTimerRunning then
+    local r = safe(IsPVPTimerRunning)
+    if readable(r) and type(r) == "boolean" then running = r end
+  end
+  local ms = GetPVPTimer and safe(GetPVPTimer)
+  local validTime = readable(ms) and type(ms) == "number" and ms > 0 and ms < 301000
+  local timerSecs = nil
+  if (running == nil and validTime) or (running == true and validTime) then
+    timerSecs = math.ceil(ms / 1000)
+    if timerSecs < 1 then timerSecs = 1 end
+  end
+  return true, kind, timerSecs
+end
+
+local function applyPvPIcon(tex, style)
+  if not tex or not style then return end
+  if style.atlas and tex.SetAtlas and C_Texture and C_Texture.GetAtlasInfo then
+    local info = safe(C_Texture.GetAtlasInfo, style.atlas)
+    if type(info) == "table" then
+      safe(tex.SetAtlas, tex, style.atlas, false)
+      return
+    end
+  end
+  if tex.SetTexture then safe(tex.SetTexture, tex, style.tex) end
+  if tex.SetTexCoord then safe(tex.SetTexCoord, tex, 0.08, 0.58, 0.04, 0.58) end
+end
+
+local function formatPvPTimer(secs)
+  local m = math.floor(secs / 60)
+  local s = secs % 60
+  return string.format("%d:%02d", m, s)
+end
+
+local function updatePlayerPvP(ov)
+  if not ov or not ov.pvpTag then return false, nil end
+  local tagged, kind, timerSecs = getPlayerPvPState()
+  if not tagged then
+    ov.pvpTimerRunning = false
+    if ov.pvpTag.Hide then safe(ov.pvpTag.Hide, ov.pvpTag) end
+    return false, nil
+  end
+  local style = PVP_STYLES[kind] or PVP_STYLES.neutral
+  if ov.pvpIconKind ~= kind then
+    ov.pvpIconKind = kind
+    applyPvPIcon(ov.pvpIcon, style)
+    if ov.pvpTag.SetBackdropBorderColor then
+      local b = style.border
+      safe(ov.pvpTag.SetBackdropBorderColor, ov.pvpTag, b[1], b[2], b[3], b[4])
+    end
+  end
+  local text = style.label
+  if timerSecs then
+    text = text .. " |cfff0e8d8" .. formatPvPTimer(timerSecs) .. "|r"
+    ov.pvpTimerRunning = true
+  else
+    ov.pvpTimerRunning = false
+  end
+  if ov.pvpText and ov.pvpText.SetText then
+    safe(ov.pvpText.SetText, ov.pvpText, text)
+  end
+  local w = timerSecs and 72 or 44
+  if ov.pvpText and ov.pvpText.GetStringWidth then
+    local sw = safe(ov.pvpText.GetStringWidth, ov.pvpText)
+    if readable(sw) and type(sw) == "number" and sw > 0 then
+      w = math.max(38, math.floor(sw + 0.5) + 23)
+    end
+  end
+  if ov.pvpTag.SetWidth then safe(ov.pvpTag.SetWidth, ov.pvpTag, w) end
+  if ov.pvpTag.Show then safe(ov.pvpTag.Show, ov.pvpTag) end
+  return true, style
 end
 
 local updateUnitPortrait
@@ -1708,6 +1840,43 @@ local function ensureUnitOverlay(spec)
     ov.badgeText = badgeFS
   end
 
+  if spec.unit == "player" then
+    local pvpTag = CreateFrame("Frame", "ForeverLedgerUF_playerPvP", ov, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    safe(pvpTag.SetSize, pvpTag, 44, 16)
+    safe(pvpTag.SetPoint, pvpTag, "BOTTOMRIGHT", ov, "TOPRIGHT", 0, 2)
+    if pvpTag.EnableMouse then safe(pvpTag.EnableMouse, pvpTag, false) end
+    local ovLvl = (ov.GetFrameLevel and safe(ov.GetFrameLevel, ov)) or 1
+    if type(ovLvl) == "number" and pvpTag.SetFrameLevel then
+      safe(pvpTag.SetFrameLevel, pvpTag, ovLvl + 2)
+    end
+    setBackdropSafe(pvpTag, T.bg, PVP_STYLES.Horde.border)
+
+    local pvpIcon = pvpTag:CreateTexture(nil, "OVERLAY")
+    safe(pvpIcon.SetSize, pvpIcon, 12, 12)
+    safe(pvpIcon.SetPoint, pvpIcon, "LEFT", pvpTag, "LEFT", 3, 0)
+
+    local pvpFS = pvpTag:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    safe(pvpFS.SetPoint, pvpFS, "LEFT", pvpIcon, "RIGHT", 3, 0)
+    if pvpFS.SetJustifyH then safe(pvpFS.SetJustifyH, pvpFS, "LEFT") end
+    if pvpFS.SetWordWrap then safe(pvpFS.SetWordWrap, pvpFS, false) end
+
+    local pvpAcc = 0
+    if pvpTag.SetScript then
+      safe(pvpTag.SetScript, pvpTag, "OnUpdate", function(_, elapsed)
+        if not unitFramesActive or not ov.pvpTimerRunning then return end
+        pvpAcc = pvpAcc + (elapsed or 0)
+        if pvpAcc < 0.5 then return end
+        pvpAcc = 0
+        if updateUnitOverlay then updateUnitOverlay("player") end
+      end)
+    end
+    safe(pvpTag.Hide, pvpTag)
+    ov.pvpTag = pvpTag
+    ov.pvpIcon = pvpIcon
+    ov.pvpText = pvpFS
+    ov.pvpTimerRunning = false
+  end
+
   -- Health bar
   local hpTop = spec.compact and -14 or -15
   local hp = CreateFrame("StatusBar", nil, ov)
@@ -1864,19 +2033,25 @@ updateUnitOverlay = function(unit)
     safe(ov.badgeText.SetText, ov.badgeText, getUnitBadge(unit))
   end
 
-  -- Border accent (red in combat on player, gold on target)
-  if unit == "player" and ov.SetBackdropBorderColor then
-    local br, bg, bb, ba
-    if combatActive or inCombat() then
-      br, bg, bb, ba = 0.90, 0.34, 0.30, 0.95
-    elseif IsResting and safe(IsResting) then
-      br, bg, bb, ba = T.borderGold[1], T.borderGold[2], T.borderGold[3], 0.90
-    else
-      br, bg, bb, ba = T.border[1], T.border[2], T.border[3], 0.90
-    end
-    safe(ov.SetBackdropBorderColor, ov, br, bg, bb, ba)
-    if ov.portraitBox and ov.portraitBox.SetBackdropBorderColor then
-      safe(ov.portraitBox.SetBackdropBorderColor, ov.portraitBox, br, bg, bb, ba)
+  -- PvP tag pill & border accent (combat red > PvP faction accent > resting gold > default)
+  if unit == "player" then
+    local pvpTagged, pvpStyle = updatePlayerPvP(ov)
+    if ov.SetBackdropBorderColor then
+      local br, bg, bb, ba
+      if combatActive or inCombat() then
+        br, bg, bb, ba = 0.90, 0.34, 0.30, 0.95
+      elseif pvpTagged and pvpStyle and pvpStyle.border then
+        local b = pvpStyle.border
+        br, bg, bb, ba = b[1], b[2], b[3], 0.92
+      elseif IsResting and safe(IsResting) then
+        br, bg, bb, ba = T.borderGold[1], T.borderGold[2], T.borderGold[3], 0.90
+      else
+        br, bg, bb, ba = T.border[1], T.border[2], T.border[3], 0.90
+      end
+      safe(ov.SetBackdropBorderColor, ov, br, bg, bb, ba)
+      if ov.portraitBox and ov.portraitBox.SetBackdropBorderColor then
+        safe(ov.portraitBox.SetBackdropBorderColor, ov.portraitBox, br, bg, bb, ba)
+      end
     end
   end
 
@@ -2292,7 +2467,11 @@ local function applyUnitFrames()
       else
         if blizz.SetAlpha then safe(blizz.SetAlpha, blizz, 1) end
         local ov = unitOverlays[spec.unit]
-        if ov and ov.Hide then safe(ov.Hide, ov) end
+        if ov then
+          ov.pvpTimerRunning = false
+          if ov.pvpTag and ov.pvpTag.Hide then safe(ov.pvpTag.Hide, ov.pvpTag) end
+          if ov.Hide then safe(ov.Hide, ov) end
+        end
       end
     end
   end
@@ -2596,6 +2775,9 @@ evFrame:RegisterEvent("UNIT_PORTRAIT_UPDATE")
 evFrame:RegisterEvent("UNIT_MODEL_CHANGED")
 evFrame:RegisterEvent("UNIT_CONNECTION")
 evFrame:RegisterEvent("PLAYER_UPDATE_RESTING")
+safe(evFrame.RegisterEvent, evFrame, "UNIT_FACTION")
+safe(evFrame.RegisterEvent, evFrame, "PLAYER_FLAGS_CHANGED")
+safe(evFrame.RegisterEvent, evFrame, "PVP_TIMER_UPDATE")
 evFrame:RegisterEvent("UNIT_SPELLCAST_START")
 evFrame:RegisterEvent("UNIT_SPELLCAST_DELAYED")
 evFrame:RegisterEvent("UNIT_SPELLCAST_STOP")
@@ -2609,7 +2791,10 @@ evFrame:SetScript("OnEvent", function(_, ev, arg1, arg2, arg3)
   if ev == "PLAYER_LOGIN" then
     applyAll()
   elseif ev == "PLAYER_ENTERING_WORLD" then
-    if unitFramesActive then updateAllUnitPortraits() end
+    if unitFramesActive then
+      updateAllUnitOverlays()
+      updateAllUnitPortraits()
+    end
   elseif ev == "ADDON_LOADED" then
     if isOn() and store().movePanels then
       scanPanels()
@@ -2659,6 +2844,17 @@ evFrame:SetScript("OnEvent", function(_, ev, arg1, arg2, arg3)
       updateUnitOverlay("pet")
       if ev == "UNIT_PET" then updateUnitPortrait("pet") end
     end
+  elseif ev == "UNIT_FACTION" or ev == "PLAYER_FLAGS_CHANGED" then
+    if unitFramesActive and (arg1 == nil or arg1 == "player" or unitOverlays[arg1]) then
+      updateUnitOverlay(arg1 or "player")
+    end
+  elseif ev == "PVP_TIMER_UPDATE" then
+    if unitFramesActive then
+      updateUnitOverlay("player")
+    end
+  elseif ev == "ZONE_CHANGED" or ev == "ZONE_CHANGED_NEW_AREA" or ev == "ZONE_CHANGED_INDOORS" then
+    updateInfoBar()
+    if unitFramesActive then updateUnitOverlay("player") end
   elseif ev == "UNIT_TARGET" then
     if unitFramesActive and arg1 == "target" then
       updateUnitOverlay("targettarget")

@@ -23,28 +23,60 @@ local CLASSES = {
 local CLASS_BY_NAME = {}
 for _, info in ipairs(CLASSES) do CLASS_BY_NAME[info.name] = info end
 
-local TAG_COLOR = {
-  ["Leveling"] = "green",
-  ["Leveling / DPS"] = "green",
-  ["Leveling / PvE"] = "green",
-  ["Leveling / Raid"] = "green",
-  ["Raid DPS"] = "purple",
-  ["Raid / Dungeon"] = "purple",
-  ["Burst / Raid"] = "purple",
-  ["Raid Healer"] = "blue",
-  ["Healer / Leveling"] = "blue",
-  ["Tank"] = "orange",
-  ["PvE / Solo"] = "gold",
-  ["Melee / Hybrid"] = "gold",
-  ["Burst / PvP"] = "red",
+local function buildCategory(b)
+  if not b then return "pve" end
+  if b.cat then return b.cat end
+  local low = (b.tag or ""):lower()
+  if low:find("pvp", 1, true) then return "pvp" end
+  if low:find("level", 1, true) then return "leveling" end
+  return "pve"
+end
+
+local function tagColor(tag)
+  local low = (tag or ""):lower()
+  if low:find("pvp", 1, true) then return "red" end
+  if low:find("tank", 1, true) then return "orange" end
+  if low:find("heal", 1, true) then return "blue" end
+  if low:find("level", 1, true) then return "green" end
+  if low:find("aoe", 1, true) or low:find("farm", 1, true) or low:find("solo", 1, true) or low:find("hybrid", 1, true) then return "gold" end
+  if low:find("raid", 1, true) or low:find("dungeon", 1, true) or low:find("pve", 1, true) or low:find("burst", 1, true) then return "purple" end
+  return "blue"
+end
+
+local function roleBadge(b)
+  local low = (b and b.tag or ""):lower()
+  if buildCategory(b) == "pvp" then return "[PvP]", "f07066" end
+  if buildCategory(b) == "leveling" then return "[Lvl]", "4dc46b" end
+  if low:find("tank", 1, true) then return "[Tank]", "e6a63b" end
+  if low:find("heal", 1, true) then return "[Heal]", "5c9cf5" end
+  if low:find("aoe", 1, true) or low:find("farm", 1, true) or low:find("solo", 1, true) or low:find("hybrid", 1, true) then return "[PvE]", "e0a940" end
+  return "[PvE]", "b57df0"
+end
+
+local CAT_FILTERS = {
+  { id = "all",      label = "All",      color = "gold" },
+  { id = "pvp",      label = "PvP",      color = "red" },
+  { id = "pve",      label = "PvE",      color = "purple" },
+  { id = "leveling", label = "Leveling", color = "green" },
 }
 
 local showSpent = false
 local viewClass = nil               -- nil = follow player's current class
+local viewCat = "all"               -- "all" | "pvp" | "pve" | "leveling"
 local viewTree = {}                 -- viewTree[className] = 1..3
 local viewBuild = {}                -- viewBuild[className] = buildId (for non-player classes)
 local drafts = {}                   -- drafts[className][treeIdx][talentIdx] = points
 local seededOwn = false
+
+local function filterBuilds(builds, cat)
+  if not builds then return {} end
+  if not cat or cat == "all" then return builds end
+  local out = {}
+  for _, b in ipairs(builds) do
+    if buildCategory(b) == cat then out[#out + 1] = b end
+  end
+  return out
+end
 
 local function refresh() if ns.refreshLedger then ns.refreshLedger() end end
 
@@ -694,7 +726,9 @@ local function render(frame, snap)
     seededOwn = true
   end
 
-  local builds = ns.TALENT_BUILDS and ns.TALENT_BUILDS[activeClass] or {}
+  local allBuilds = ns.TALENT_BUILDS and ns.TALENT_BUILDS[activeClass] or {}
+  local builds = filterBuilds(allBuilds, viewCat)
+  if #builds == 0 and #allBuilds > 0 then builds = allBuilds end
   local trees = treeLookup(activeClass)
   local byExact, byLower, spent = playerTalentMap(snap)
   local spec = isOwn and (ns.talentIdeas and ns.talentIdeas(snap, 0) or nil) or nil
@@ -787,38 +821,77 @@ local function render(frame, snap)
     frame.fl_talentGrid:Hide()
   end
 
-  if #builds == 0 then
-    ui:Header("Reference builds")
-    ui:Text("No reference builds found for class \"" .. tostring(activeClass) .. "\".")
+  if #allBuilds == 0 then
+    ui:Header("Spec templates")
+    ui:Text("No spec templates found for class \"" .. tostring(activeClass) .. "\".")
     ui:Finish()
     return
   end
 
-  -- Build selector
-  ui:Header("Reference builds for " .. activeClass, "click to inspect")
+  -- Template category filter bar (All / PvP / PvE / Leveling)
+  local catCounts = { all = #allBuilds, pvp = 0, pve = 0, leveling = 0 }
+  for _, b in ipairs(allBuilds) do
+    local c = buildCategory(b)
+    catCounts[c] = (catCounts[c] or 0) + 1
+  end
+  ui:Header("Spec templates for " .. activeClass, "left-click inspect · right-click load")
+  local fBtns = {}
+  for _, f in ipairs(CAT_FILTERS) do
+    local count = catCounts[f.id] or 0
+    local active = (viewCat == f.id)
+    local text = active and ("[" .. f.label .. " (" .. count .. ")]") or (f.label .. " (" .. count .. ")")
+    fBtns[#fBtns + 1] = {
+      text = text,
+      color = active and f.color or "grey",
+      tip = "Show " .. f.label .. " spec templates (" .. count .. ")",
+      onClick = function()
+        viewCat = f.id
+        if ns.UI and ns.UI.PlaySound then ns.UI.PlaySound("IG_MAINMENU_OPTION_CHECKBOX_ON") end
+        refresh()
+      end,
+    }
+  end
+  ui:Buttons(fBtns, #fBtns)
+
+  -- Template selector grid (2 columns, color-coded role badges, right-click to load)
   local btns = {}
   for _, b in ipairs(builds) do
     local isSel = build and b.id == build.id
+    local badge, badgeHex = roleBadge(b)
+    local label
+    if isSel then
+      label = "|cffe0a940" .. badge .. " " .. b.name .. " (" .. b.split .. ")|r"
+    else
+      label = "|cff" .. badgeHex .. badge .. "|r |cffdddad4" .. b.name .. "|r |cff888c94(" .. b.split .. ")|r"
+    end
+    local function selectThis()
+      if isOwn then
+        local store = ns.charStore and ns.charStore()
+        if store then store.talentBuild = b.id end
+      else
+        viewBuild[activeClass] = b.id
+      end
+    end
     btns[#btns + 1] = {
-      text = b.name .. " (" .. b.split .. ")",
-      color = isSel and "gold" or "grey",
-      tip = b.spec .. " - " .. b.tag .. "\n" .. b.summary,
+      text = label,
+      tip = b.spec .. " - " .. b.tag .. " (" .. b.split .. ")\n" .. b.summary .. "\nLeft-click: Inspect  |  Right-click: Load into planner",
       onClick = function()
-        if isOwn then
-          local store = ns.charStore and ns.charStore()
-          if store then store.talentBuild = b.id end
-        else
-          viewBuild[activeClass] = b.id
-        end
+        selectThis()
+        refresh()
+      end,
+      onRightClick = function()
+        selectThis()
+        loadFromBuild(activeClass, b)
+        if ns.UI and ns.UI.PlaySound then ns.UI.PlaySound("IG_MAINMENU_OPTION_CHECKBOX_ON") end
         refresh()
       end,
     }
   end
   ui:Buttons(btns, 2)
 
-  -- Selected build overview
+  -- Selected template overview
   if build then
-    local tc = TAG_COLOR[build.tag] or "blue"
+    local tc = tagColor(build.tag)
     ui:Card({
       icon = ICON,
       stripe = tc,
@@ -826,6 +899,15 @@ local function render(frame, snap)
       sub = build.summary,
       tag = build.tag:upper(),
       tagColor = tc,
+      button = {
+        text = "Load",
+        tip = "Load \"" .. build.name .. "\" (" .. build.split .. ") into the 3-tree planner above",
+        onClick = function()
+          loadFromBuild(activeClass, build)
+          if ns.UI and ns.UI.PlaySound then ns.UI.PlaySound("IG_MAINMENU_OPTION_CHECKBOX_ON") end
+          refresh()
+        end,
+      },
     })
 
     if isOwn then
@@ -941,7 +1023,12 @@ ns.talentsMod = {
   treePoints = treePoints,
   totalPoints = totalPoints,
   loadFromBuild = loadFromBuild,
+  filterBuilds = filterBuilds,
+  buildCategory = buildCategory,
+  tagColor = tagColor,
   setViewClass = function(cls) viewClass = cls end,
+  setViewCat = function(cat) viewCat = cat or "all" end,
+  getViewCat = function() return viewCat end,
 }
 
 ns.RegisterTab({
@@ -958,11 +1045,18 @@ ns.RegisterTab({
 
 SLASH_FOREVERLEDGERTALENTS1 = "/talents"
 SlashCmdList.FOREVERLEDGERTALENTS = function(msg)
-  local arg = msg and msg:match("^%s*(%S+)")
-  if arg then
-    local low = arg:lower()
-    for _, info in ipairs(CLASSES) do
-      if info.name:lower() == low then viewClass = info.name; break end
+  if msg and msg ~= "" then
+    for tok in msg:gmatch("%S+") do
+      local low = tok:lower()
+      if low == "all" or low == "pvp" or low == "pve" or low == "leveling" then
+        viewCat = low
+      elseif low == "lvl" then
+        viewCat = "leveling"
+      else
+        for _, info in ipairs(CLASSES) do
+          if info.name:lower() == low then viewClass = info.name; break end
+        end
+      end
     end
   end
   if ns.openLedgerTab then ns.openLedgerTab("talents") end

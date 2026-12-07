@@ -12,6 +12,7 @@ ns.parts = ns.parts or {}; ns.parts["Modules/Nameplates.lua"] = true -- restart 
 
 local safe = ns.safe
 local readable = ns.readable or function() return true end
+local function safeBool(v) return readable(v) and v and true or false end
 local ICON = "Interface\\Icons\\Ability_Warrior_BattleShout"
 
 ------------------------------------------------------------------------------
@@ -352,17 +353,22 @@ local function setUnitValueText(fs, mode, cur, maxVal, pct, c)
 end
 
 local function classColor(classFile)
-  if not classFile then return nil end
+  if classFile == nil then return nil end
   if C_ClassColor and C_ClassColor.GetClassColor then
     local col = safe(C_ClassColor.GetClassColor, classFile)
-    if col and col.r then return col.r, col.g, col.b end
+    if col and col.r ~= nil then return col.r, col.g, col.b end
   end
+  if not readable(classFile) then return nil end
   local t = RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
   if t and t.r then return t.r, t.g, t.b end
   return nil
 end
 
 local function powerColor(powerType)
+  if not readable(powerType) or type(powerType) ~= "number" then
+    local f = POWER_FALLBACK[0]
+    return f.r, f.g, f.b
+  end
   local t = PowerBarColor and PowerBarColor[powerType]
   if t and t.r then return t.r, t.g, t.b end
   local f = POWER_FALLBACK[powerType] or POWER_FALLBACK[0]
@@ -380,6 +386,7 @@ end
 
 local function classificationSuffix(unit)
   local cls = safe(UnitClassification, unit)
+  if not readable(cls) then return "", false end
   if cls == "worldboss" then return "??", true end
   if cls == "rareelite" then return "R+", false end
   if cls == "elite" then return "+", false end
@@ -390,8 +397,8 @@ end
 local function shouldSkipPlate(unit)
   if not unit then return true end
   -- Friendly nameplates inside instances are engine-protected; leave stock untouched.
-  local inInst = safe(IsInInstance)
-  if inInst and safe(UnitIsFriend, "player", unit) then return true end
+  local inInst = safeBool(safe(IsInInstance))
+  if inInst and safeBool(safe(UnitIsFriend, "player", unit)) then return true end
   return false
 end
 
@@ -483,7 +490,7 @@ local function hideBlizzUnitFrame(plate)
         if cb.SetAlpha then
           safe(hooksecurefunc, cb, "SetAlpha", function(self, a)
             if cbClampingAlpha[self] then return end
-            if type(a) == "number" and a > 0 then
+            if readable(a) and type(a) == "number" and a > 0 then
               local p = self:GetParent() and self:GetParent():GetParent()
               clampBlizzCastBar(self, p)
             end
@@ -818,11 +825,16 @@ local function updateResource(ov, unit, c, isTarget)
 end
 
 local function updateColorsAndBadges(ov, unit, c, isTarget, isMouseover)
-  local isDead = safe(UnitIsDeadOrGhost, unit)
-  local isPlayer = safe(UnitIsPlayer, unit)
-  local isFriend = safe(UnitIsFriend, "player", unit)
+  local isDead = safeBool(safe(UnitIsDeadOrGhost, unit))
+  local isPlayer = safeBool(safe(UnitIsPlayer, unit))
+  local isFriend = safeBool(safe(UnitIsFriend, "player", unit))
   local isEnemyPlayer = isPlayer and not isFriend
-  local isTapped = (not isPlayer) and safe(UnitIsTapDenied, unit)
+  local isTapped = (not isPlayer) and safeBool(safe(UnitIsTapDenied, unit))
+
+  local classFile = nil
+  if isPlayer and not isDead and (c.pvpClassColor or c.pvpClassIcon) then
+    _, classFile = safe(UnitClass, unit)
+  end
 
   local r, g, b = COL_HOSTILE[1], COL_HOSTILE[2], COL_HOSTILE[3]
   local border = COL_BORDER
@@ -835,13 +847,12 @@ local function updateColorsAndBadges(ov, unit, c, isTarget, isMouseover)
   elseif isFriend then
     r, g, b = COL_FRIENDLY[1], COL_FRIENDLY[2], COL_FRIENDLY[3]
   elseif isEnemyPlayer and c.pvpClassColor then
-    local _, classFile = safe(UnitClass, unit)
     local cr, cg, cb = classColor(classFile)
-    if cr then r, g, b = cr, cg, cb end
+    if cr ~= nil then r, g, b = cr, cg, cb end
     border = COL_BORDER_PVP
   else
     local reaction = safe(UnitReaction, "player", unit)
-    if reaction and reaction == 4 then
+    if readable(reaction) and reaction == 4 then
       r, g, b = COL_NEUTRAL[1], COL_NEUTRAL[2], COL_NEUTRAL[3]
     else
       r, g, b = COL_HOSTILE[1], COL_HOSTILE[2], COL_HOSTILE[3]
@@ -855,26 +866,26 @@ local function updateColorsAndBadges(ov, unit, c, isTarget, isMouseover)
         elseif threatState >= 1 then
           r, g, b = COL_THREAT_WARN[1], COL_THREAT_WARN[2], COL_THREAT_WARN[3]
           border = COL_BORDER_THRT
-        elseif threatState == 0 and safe(UnitAffectingCombat, unit) then
+        elseif threatState == 0 and safeBool(safe(UnitAffectingCombat, unit)) then
           r, g, b = COL_THREAT_SAFE[1], COL_THREAT_SAFE[2], COL_THREAT_SAFE[3]
         end
       end
     end
   end
 
-  ov.hpBar:SetStatusBarColor(r, g, b)
+  pcall(ov.hpBar.SetStatusBarColor, ov.hpBar, r, g, b)
 
-  -- Class crest icon (shown on players when enabled; crimson edge on enemies, dark/green on friendlies)
+  -- Class crest icon (shown on players when classFile is readable; hidden cleanly when secret in 12.0 PvP)
   local showClassIcon = isPlayer and c.pvpClassIcon and not isDead
   if showClassIcon then
-    local _, classFile = safe(UnitClass, unit)
-    local coords = classFile and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classFile]
+    local cf = (classFile ~= nil and readable(classFile)) and classFile or nil
+    local coords = cf and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cf]
     if coords then
       ov.classFrame.tex:SetTexture(CLASS_ATLAS)
       ov.classFrame.tex:SetTexCoord(coords[1] + 0.02, coords[2] - 0.02, coords[3] + 0.02, coords[4] - 0.02)
       ov.classFrame:Show()
-    elseif classFile and CLASS_FALLBACK_ICONS[classFile] then
-      ov.classFrame.tex:SetTexture(CLASS_FALLBACK_ICONS[classFile])
+    elseif cf and CLASS_FALLBACK_ICONS[cf] then
+      ov.classFrame.tex:SetTexture(CLASS_FALLBACK_ICONS[cf])
       ov.classFrame.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
       ov.classFrame:Show()
     else
@@ -915,8 +926,13 @@ local function updateName(ov, unit)
   local name = safe(UnitName, unit)
   local lvl = safe(UnitLevel, unit)
   local suffix, isBoss = classificationSuffix(unit)
-  local isFriend = safe(UnitIsFriend, "player", unit)
-  local isDead = safe(UnitIsDeadOrGhost, unit)
+  local isFriend = safeBool(safe(UnitIsFriend, "player", unit))
+  local isDead = safeBool(safe(UnitIsDeadOrGhost, unit))
+
+  local nr, ng, nb = 0.96, 0.95, 0.92
+  if isDead then nr, ng, nb = 0.55, 0.57, 0.60
+  elseif isFriend then nr, ng, nb = 0.52, 0.92, 0.62 end
+  ov.nameText:SetTextColor(nr, ng, nb)
 
   if not readable(name) then
     if name ~= nil then pcall(ov.nameText.SetText, ov.nameText, name) else ov.nameText:SetText("") end
@@ -934,28 +950,24 @@ local function updateName(ov, unit)
     end
   end
 
-  local nr, ng, nb = 0.96, 0.95, 0.92
-  if isDead then nr, ng, nb = 0.55, 0.57, 0.60
-  elseif isFriend then nr, ng, nb = 0.52, 0.92, 0.62 end
-  ov.nameText:SetTextColor(nr, ng, nb)
   ov.nameText:SetText(lvlStr .. (name or ""))
 end
 
 local function updateCast(ov, unit, c)
   local cb = ov.castBar
-  if not c.castBar or safe(UnitIsDeadOrGhost, unit) then
+  if not c.castBar or safeBool(safe(UnitIsDeadOrGhost, unit)) then
     cb.casting = false; cb.channeling = false; cb.durObj = nil; cb:Hide()
     return
   end
 
   local name, _, tex, startMS, endMS, _, _, notInt = safe(UnitCastingInfo, unit)
   local isChannel = false
-  if not name then
+  if name == nil then
     name, _, tex, startMS, endMS, _, notInt = safe(UnitChannelInfo, unit)
     isChannel = name ~= nil
   end
 
-  if not name then
+  if name == nil then
     cb.casting = false; cb.channeling = false; cb.durObj = nil; cb:Hide()
     return
   end
@@ -969,7 +981,7 @@ local function updateCast(ov, unit, c)
   setBorderColor(cb, col[1] * 0.7, col[2] * 0.7, col[3] * 0.7, 0.95)
   setBorderColor(ov.castIconFrame, col[1] * 0.7, col[2] * 0.7, col[3] * 0.7, 0.95)
 
-  if tex then ov.castIconFrame.tex:SetTexture(tex) end
+  if tex ~= nil then pcall(ov.castIconFrame.tex.SetTexture, ov.castIconFrame.tex, tex) end
   if readable(name) then
     ov.castText:SetText(name)
   else
@@ -1100,7 +1112,7 @@ end
 
 local function updateAuras(ov, unit, c, plate)
   local af = getNativeAurasFrame(plate)
-  if safe(UnitIsDeadOrGhost, unit) then
+  if safeBool(safe(UnitIsDeadOrGhost, unit)) then
     hideCustomAuras(ov)
     if af and af.SetIgnoreParentAlpha then safe(af.SetIgnoreParentAlpha, af, false) end
     return
@@ -1117,7 +1129,7 @@ local function updateAuras(ov, unit, c, plate)
     return
   end
 
-  local isFriend = safe(UnitIsFriend, "player", unit)
+  local isFriend = safeBool(safe(UnitIsFriend, "player", unit))
   local list = {}
   if not isFriend and debuffMode ~= "off" then
     local filter = (debuffMode == "all") and "HARMFUL" or "HARMFUL|PLAYER"
@@ -1138,7 +1150,7 @@ end
 local function updateAlpha(ov, unit, c, isTarget, plate)
   local alpha = 1
   if c.targetDim then
-    local hasTarget = safe(UnitExists, "target")
+    local hasTarget = safeBool(safe(UnitExists, "target"))
     if hasTarget and not isTarget then
       alpha = NON_TARGET_ALPHA
     end
@@ -1164,8 +1176,8 @@ local function updatePlate(unit)
   hideBlizzUnitFrame(plate)
   ov:Show()
 
-  local isTarget = safe(UnitIsUnit, unit, "target") or false
-  local isMouseover = safe(UnitIsUnit, unit, "mouseover") or false
+  local isTarget = safeBool(safe(UnitIsUnit, unit, "target"))
+  local isMouseover = safeBool(safe(UnitIsUnit, unit, "mouseover"))
 
   updateName(ov, unit)
   updateHealth(ov, unit, c)
@@ -1381,7 +1393,7 @@ evFrame:SetScript("OnEvent", function(_, event, unit)
   end
 
   -- Unit-scoped updates (only touch active nameplate units)
-  if not unit or not activePlates[unit] then return end
+  if not unit or not readable(unit) or not activePlates[unit] then return end
   if not c.on then return end
   local plate = activePlates[unit]
   local ov = plate and plateOverlays[plate]
@@ -1389,18 +1401,18 @@ evFrame:SetScript("OnEvent", function(_, event, unit)
 
   if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
     updateHealth(ov, unit, c)
-    local isTarget = safe(UnitIsUnit, unit, "target") or false
-    local isMouseover = safe(UnitIsUnit, unit, "mouseover") or false
+    local isTarget = safeBool(safe(UnitIsUnit, unit, "target"))
+    local isMouseover = safeBool(safe(UnitIsUnit, unit, "mouseover"))
     updateColorsAndBadges(ov, unit, c, isTarget, isMouseover)
   elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
-    updateResource(ov, unit, c, safe(UnitIsUnit, unit, "target") or false)
+    updateResource(ov, unit, c, safeBool(safe(UnitIsUnit, unit, "target")))
   elseif event == "UNIT_AURA" then
     updateAuras(ov, unit, c, plate)
   elseif event == "UNIT_NAME_UPDATE" or event == "UNIT_LEVEL" then
     updateName(ov, unit)
   elseif event == "UNIT_THREAT_SITUATION_UPDATE" or event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FACTION" then
-    local isTarget = safe(UnitIsUnit, unit, "target") or false
-    local isMouseover = safe(UnitIsUnit, unit, "mouseover") or false
+    local isTarget = safeBool(safe(UnitIsUnit, unit, "target"))
+    local isMouseover = safeBool(safe(UnitIsUnit, unit, "mouseover"))
     updateColorsAndBadges(ov, unit, c, isTarget, isMouseover)
   elseif event:sub(1, 14) == "UNIT_SPELLCAST" then
     updateCast(ov, unit, c)

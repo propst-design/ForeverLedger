@@ -8,7 +8,7 @@ Your leveling companion for **World of Warcraft: Forever**. One window (minimap 
 - **Session**: XP and gold per hour, time to level, and rested XP.
 - **To-Do**: per-character and account-wide notes (`/todo`), `!` pinned reminders, and live bag/alt progress bars for shopping/farming goals (e.g. `Runecloth x60`).
 - **Quests**: your log grouped by zone and color, quests to drop or save for a group, turn-in XP calculator, and a **Where to level next** zone guide across all 44 Forever zones.
-- **Spells and talents**: what to train now and what comes next, with exact Forever trainer costs, plus leveling talent picks for each spec. The spell list fills in the first time you open your class trainer.
+- **Spells and talents** (`/talents`): what to train now and what comes next with exact Forever trainer costs, plus an interactive 3-tree 51-point talent planner for all 9 classes with **66 curated PvP, PvE, Tank, Healer, and Leveling spec templates**. The spell list fills in the first time you open your class trainer.
 - **Gear**: durability, empty slots and upgrades waiting in your bags.
 - **Professions**: next rank, and how far to go.
 - **Gold**: a mount and training savings goal, plus what your bags are worth.
@@ -62,6 +62,7 @@ Nothing here plays for you. Emotes and tongue lines only happen when you click o
 | `/ledger bag` | The button bag |
 | `/ledger minimap` | Show or hide the minimap button |
 | `/hud` | Open HUD settings (`on`, `off`, `clean`, `minimalist`, `panels`, `scale <65-115>`, `castbar`, `tot`, `reset`) |
+| `/talents [class] [pvp\|pve\|leveling]` | Open the 3-tree Talent Planner & Spec Templates (optionally jump to a class or filter to PvP/PvE/Leveling) |
 | `/town [query]` | Open Towns & Services (or jump straight to a town, zone, or service search; `/towns`, `/services`) |
 
 ## License and credits

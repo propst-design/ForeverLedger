@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.0
+
+- **Talents — 66 Spec Templates (31 PvP + 35 PvE/Leveling) & Category Filters** (`talent-builds.json`, `build-talents.js`, `TalentData.lua`, `Modules/Talents.lua`):
+  - Expanded curated spec templates from 29 to **66** across all 9 WoW: Forever classes (7–8 templates per class), adding **31 dedicated PvP templates** (Battlegrounds, World PvP, 1v1 Burst, PvP Healers, and WSG Flag Carriers) alongside additional PvE/Tank/Hybrid/Farming templates (*Fury-Prot*, *Frost AoE Farm*, *Combat Daggers*, *Lone Wolf Marksman*, *Smite/Penance DPS*, *Shockadin*, *Enhancement Earth Tank*).
+  - Upgraded every template to a mathematically validated, full **51-point** build matching its exact tree split, 5-points-per-tier unlocks, and prerequisite arrows so loading any template populates a complete, legal 3-tree build.
+  - Added an **All / PvP / PvE / Leveling** filter bar with live counts, color-coded role badges (`[PvP]`, `[PvE]`, `[Tank]`, `[Heal]`, `[Lvl]`), **right-click to instant-load** directly from template buttons, a **Load** button right on the selected template card, and `/talents [class] [pvp|pve|leveling]` slash filtering.
+  - Synced Druid Balance talent names (`Starlight Wrath`, `Moon and Stars`, `Dreamstate`, and 2-rank `Improved Starfire`) across `talent-trees.json`, `talent-priority.json`, and `talent-builds.json` to match live WoW: Forever trees.
+
 ## 3.2.1
 
 - **Towns — Profession Trainers Fix & Live Discovery** (`build-services.js`, `ServicesData.lua`, `Modules/Services.lua`):
