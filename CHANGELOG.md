@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.3
+
+- **Talents — Complete Wowhead WoW: Forever Warlock Build Library (22 Warlock Templates / 85 Total)** (`talent-builds.json`, `TalentData.lua`):
+  - Imported every published level-60 Wowhead WoW: Forever Warlock talent build across all three spec guides (Affliction, Demonology, Destruction) and leveling guides, decoded directly from Wowhead's Forever talent calculator strings and verified point-for-point against the live Forever talent grid:
+  - **PvP (10):** *Affliction SM / SL* (`30/21/0`), *Affliction SM / Ruin PvP* (`29/0/22`), *Affliction Wrack PvP* (`31/7/13`), *Demonic Pact / Affliction* (`20/31/0`), *Demonic Pact / Shadowburn* (`7/33/11`), *Demo Tri-Spec PvP* (`16/24/11`), *SL / Conflagrate PvP* (`0/21/30`), *SL / Conflag (Grim Reach)* (`7/21/23`), *Fel Domination / Destro* (`0/16/35`), *CoEx / Destruction PvP* (`18/0/33`).
+  - **PvE Raid & Dungeon (8):** *Affliction Wrack Raid* (`35/11/5`), *Affliction SM / Ruin* (`30/0/21`), *Demo Fire Raid (Pact)* (`2/31/18`), *Demo Shadow Raid (Pact)* (`2/31/18`), *Destro Sayaad Raid* (`14/4/33`), *Destro No-Demo Raid* (`18/0/33`), *Destro Imp Raid* (`14/6/31`), *Destro Demonic Sacrifice* (`7/11/33`).
+  - **Leveling (4):** *Drain-Tank Leveling* (`41/7/3`), *Demonology Leveling* (`20/31/0`), *Destro Solo Leveling* (`22/6/23`), *Destro Dungeon Leveling* (`17/3/31`).
+
 ## 3.3.2
 
 - **HUD — Pet & Summoned Demon Resource Numbers** (`Modules/HUD.lua`):
