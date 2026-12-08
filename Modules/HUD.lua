@@ -1187,7 +1187,7 @@ local REACTION_COLORS = {
 local UNIT_SPECS = {
   { unit = "player",       frame = "PlayerFrame",    w = 216, h = 52, hpH = 20, pwH = 12, compact = false, portraitSize = 44, portraitSide = "LEFT"  },
   { unit = "target",       frame = "TargetFrame",    w = 216, h = 52, hpH = 20, pwH = 12, compact = false, portraitSize = 44, portraitSide = "RIGHT" },
-  { unit = "pet",          frame = "PetFrame",       w = 144, h = 38, hpH = 14, pwH = 5,  compact = true,  portraitSize = 30, portraitSide = "LEFT"  },
+  { unit = "pet",          frame = "PetFrame",       w = 156, h = 46, hpH = 15, pwH = 12, compact = true,  showPowerText = true, portraitSize = 38, portraitSide = "LEFT"  },
   { unit = "targettarget", frame = "TargetFrameToT", w = 132, h = 30, hpH = 13, pwH = 0,  compact = true,  portraitSize = 0,  portraitSide = nil     },
 }
 
@@ -1420,6 +1420,10 @@ local function setUnitBarText(fs, cur, maxVal, pct, compact, mode, style)
   mode = mode or "both"
   style = style or "exact"
   if mode == "off" then safe(fs.SetText, fs, ""); return end
+  if readable(maxVal) and type(maxVal) == "number" and maxVal <= 0 then
+    safe(fs.SetText, fs, "")
+    return
+  end
   if readable(cur, maxVal) and type(cur) == "number" and type(maxVal) == "number" and maxVal > 0 then
     local p = math.floor((cur / maxVal) * 100 + 0.5)
     if compact then
@@ -1944,10 +1948,12 @@ local function ensureUnitOverlay(spec)
         safe(pw.SetScript, pw, "OnSizeChanged", function() syncPlayerCostBarWidth(ov) end)
       end
     end
-    if not spec.compact then
+    if not spec.compact or spec.showPowerText then
       local pwFS = pwTextParent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      safe(pwFS.SetPoint, pwFS, "LEFT", pw, "LEFT", 4, 0)
       safe(pwFS.SetPoint, pwFS, "RIGHT", pw, "RIGHT", -4, 0)
       if pwFS.SetJustifyH then safe(pwFS.SetJustifyH, pwFS, "RIGHT") end
+      if pwFS.SetWordWrap then safe(pwFS.SetWordWrap, pwFS, false) end
       ov.pwText = pwFS
     end
     ov.pwBar = pw
@@ -2769,6 +2775,7 @@ evFrame:RegisterEvent("UNIT_POWER_UPDATE")
 evFrame:RegisterEvent("UNIT_MAXPOWER")
 evFrame:RegisterEvent("UNIT_DISPLAYPOWER")
 evFrame:RegisterEvent("UNIT_PET")
+safe(evFrame.RegisterEvent, evFrame, "PET_BAR_UPDATE")
 evFrame:RegisterEvent("UNIT_TARGET")
 evFrame:RegisterEvent("UNIT_AURA")
 evFrame:RegisterEvent("UNIT_PORTRAIT_UPDATE")
@@ -2843,6 +2850,10 @@ evFrame:SetScript("OnEvent", function(_, ev, arg1, arg2, arg3)
       updateUnitOverlay("player")
       updateUnitOverlay("pet")
       if ev == "UNIT_PET" then updateUnitPortrait("pet") end
+    end
+  elseif ev == "PET_BAR_UPDATE" then
+    if unitFramesActive then
+      updateUnitOverlay("pet")
     end
   elseif ev == "UNIT_FACTION" or ev == "PLAYER_FLAGS_CHANGED" then
     if unitFramesActive and (arg1 == nil or arg1 == "player" or unitOverlays[arg1]) then
@@ -3170,7 +3181,7 @@ local function render(frame)
     end
     ui:Buttons(hpBtns, 5)
 
-    ui:Text("Resource numbers (Mana / Rage / Energy / Focus):", "small")
+    ui:Text("Resource numbers — Player, Target, Pet (Mana / Rage / Energy / Focus):", "small")
     local resBtns = {}
     for _, m in ipairs(UNIT_TEXT_MODES) do
       resBtns[#resBtns + 1] = {

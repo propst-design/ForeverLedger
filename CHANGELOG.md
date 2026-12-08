@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.3.2
+
+- **HUD — Pet & Summoned Demon Resource Numbers** (`Modules/HUD.lua`):
+  - Added live resource numbers (Mana, Focus, Energy) to the Obsidian & Gold Pet unit frame, following your HUD **Resource numbers** mode (`Both` / `Cur / Max` / `Percent` / `Current` / `Off`) and number style (`Short` / `Exact`), with full secret-value safety in combat.
+  - Expanded the pet frame slightly (`156 × 46`, `12px` power bar, `38px` square portrait) so pet/demon resource numbers sit cleanly centered with no clipping, added `PET_BAR_UPDATE` refresh handling, and cleared text cleanly when a unit has `0` max power.
+
 ## 3.3.1
 
 - **Talents — Published WoW: Forever PvP Meta Cross-Check (71 Spec Templates, 36 PvP)** (`talent-builds.json`, `TalentData.lua`):
