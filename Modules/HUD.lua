@@ -1655,6 +1655,49 @@ local function updatePlayerPvP(ov)
   return true, style
 end
 
+local LEADER_ATLAS = "UI-HUD-UnitFrame-Player-Group-LeaderIcon"
+local LEADER_TEX = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
+
+local function isUnitGroupLeader(unit)
+  if UnitIsGroupLeader then
+    local v = safe(UnitIsGroupLeader, unit)
+    if readable(v) and v == true then return true end
+  end
+  if unit == "player" and IsPartyLeader then
+    local v = safe(IsPartyLeader)
+    if readable(v) and v == true then return true end
+  end
+  return false
+end
+
+local function applyLeaderIcon(tex)
+  if not tex then return end
+  if tex.SetAtlas and C_Texture and C_Texture.GetAtlasInfo then
+    local info = safe(C_Texture.GetAtlasInfo, LEADER_ATLAS)
+    if type(info) == "table" then
+      safe(tex.SetSize, tex, 14, 10)
+      safe(tex.SetAtlas, tex, LEADER_ATLAS, false)
+      return
+    end
+  end
+  safe(tex.SetSize, tex, 14, 14)
+  if tex.SetTexture then safe(tex.SetTexture, tex, LEADER_TEX) end
+end
+
+local function updateUnitLeader(ov, unit)
+  if not ov or not ov.leaderTag then return false end
+  if isUnitGroupLeader(unit) then
+    if not ov.leaderIconApplied then
+      applyLeaderIcon(ov.leaderIcon)
+      ov.leaderIconApplied = true
+    end
+    if ov.leaderTag.Show then safe(ov.leaderTag.Show, ov.leaderTag) end
+    return true
+  end
+  if ov.leaderTag.Hide then safe(ov.leaderTag.Hide, ov.leaderTag) end
+  return false
+end
+
 local updateUnitPortrait
 
 local function ensurePortraitModel(ov)
@@ -1842,6 +1885,30 @@ local function ensureUnitOverlay(spec)
     safe(badgeFS.SetPoint, badgeFS, "TOPRIGHT", ov, "TOPRIGHT", -5, -3)
     if badgeFS.SetJustifyH then safe(badgeFS.SetJustifyH, badgeFS, "RIGHT") end
     ov.badgeText = badgeFS
+  end
+
+  if spec.unit == "player" or spec.unit == "target" then
+    local leaderTag = CreateFrame("Frame", "ForeverLedgerUF_" .. spec.unit .. "Leader", ov, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    safe(leaderTag.SetSize, leaderTag, 20, 16)
+    if spec.unit == "target" then
+      safe(leaderTag.SetPoint, leaderTag, "BOTTOMRIGHT", ov, "TOPRIGHT", 0, 2)
+    else
+      safe(leaderTag.SetPoint, leaderTag, "BOTTOMLEFT", ov, "TOPLEFT", 0, 2)
+    end
+    if leaderTag.EnableMouse then safe(leaderTag.EnableMouse, leaderTag, false) end
+    local ovLvl = (ov.GetFrameLevel and safe(ov.GetFrameLevel, ov)) or 1
+    if type(ovLvl) == "number" and leaderTag.SetFrameLevel then
+      safe(leaderTag.SetFrameLevel, leaderTag, ovLvl + 2)
+    end
+    setBackdropSafe(leaderTag, T.bg, T.borderGold)
+
+    local leaderIcon = leaderTag:CreateTexture(nil, "OVERLAY")
+    safe(leaderIcon.SetSize, leaderIcon, 14, 14)
+    safe(leaderIcon.SetPoint, leaderIcon, "CENTER", leaderTag, "CENTER", 0, 0)
+    safe(leaderTag.Hide, leaderTag)
+    ov.leaderTag = leaderTag
+    ov.leaderIcon = leaderIcon
+    ov.leaderIconApplied = false
   end
 
   if spec.unit == "player" then
@@ -2039,6 +2106,10 @@ updateUnitOverlay = function(unit)
 
   if ov.badgeText then
     safe(ov.badgeText.SetText, ov.badgeText, getUnitBadge(unit))
+  end
+
+  if ov.leaderTag then
+    updateUnitLeader(ov, unit)
   end
 
   -- PvP tag pill & border accent (combat red > PvP faction accent > resting gold > default)
@@ -2478,6 +2549,7 @@ local function applyUnitFrames()
         if ov then
           ov.pvpTimerRunning = false
           if ov.pvpTag and ov.pvpTag.Hide then safe(ov.pvpTag.Hide, ov.pvpTag) end
+          if ov.leaderTag and ov.leaderTag.Hide then safe(ov.leaderTag.Hide, ov.leaderTag) end
           if ov.Hide then safe(ov.Hide, ov) end
         end
       end
@@ -2787,6 +2859,10 @@ evFrame:RegisterEvent("PLAYER_UPDATE_RESTING")
 safe(evFrame.RegisterEvent, evFrame, "UNIT_FACTION")
 safe(evFrame.RegisterEvent, evFrame, "PLAYER_FLAGS_CHANGED")
 safe(evFrame.RegisterEvent, evFrame, "PVP_TIMER_UPDATE")
+safe(evFrame.RegisterEvent, evFrame, "GROUP_ROSTER_UPDATE")
+safe(evFrame.RegisterEvent, evFrame, "PARTY_LEADER_CHANGED")
+safe(evFrame.RegisterEvent, evFrame, "GROUP_JOINED")
+safe(evFrame.RegisterEvent, evFrame, "GROUP_LEFT")
 evFrame:RegisterEvent("UNIT_SPELLCAST_START")
 evFrame:RegisterEvent("UNIT_SPELLCAST_DELAYED")
 evFrame:RegisterEvent("UNIT_SPELLCAST_STOP")
@@ -2864,6 +2940,11 @@ evFrame:SetScript("OnEvent", function(_, ev, arg1, arg2, arg3)
   elseif ev == "PVP_TIMER_UPDATE" then
     if unitFramesActive then
       updateUnitOverlay("player")
+    end
+  elseif ev == "GROUP_ROSTER_UPDATE" or ev == "PARTY_LEADER_CHANGED" or ev == "GROUP_JOINED" or ev == "GROUP_LEFT" then
+    if unitFramesActive then
+      updateUnitOverlay("player")
+      updateUnitOverlay("target")
     end
   elseif ev == "ZONE_CHANGED" or ev == "ZONE_CHANGED_NEW_AREA" or ev == "ZONE_CHANGED_INDOORS" then
     updateInfoBar()

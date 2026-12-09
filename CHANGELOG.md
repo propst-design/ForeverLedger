@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.3.5
+
+- **HUD — Party & Raid Leader Crown Badge** (`Modules/HUD.lua`):
+  - Added an Obsidian & Gold Party/Raid Leader crown badge (`ForeverLedgerUF_playerLeader`, top-left above the Player frame matching the PvP pill on the top-right; and `ForeverLedgerUF_targetLeader`, top-right above the Target frame) using Blizzard's leader crown atlas (`UI-HUD-UnitFrame-Player-Group-LeaderIcon`) with classic `UI-Group-LeaderIcon` fallback.
+  - Updates live on `PARTY_LEADER_CHANGED`, `GROUP_ROSTER_UPDATE`, `GROUP_JOINED`, `GROUP_LEFT`, and `PLAYER_TARGET_CHANGED`, stays secret-value safe in combat, syncs with OOC fade, and hides cleanly when HUD is disabled.
+
 ## 3.3.4
 
 - **HUD — Pet & Summoned Demon Health Numbers** (`Modules/HUD.lua`):
