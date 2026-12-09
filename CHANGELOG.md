@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.4
+
+- **HUD — Pet & Summoned Demon Health Numbers** (`Modules/HUD.lua`):
+  - Upgraded the Obsidian & Gold Pet unit frame health bar to display full health numbers (not just `%`), following your HUD **Health numbers** mode (`Both` / `Cur / Max` / `Percent` / `Current` / `Off`) and number format (`Short` / `Exact`) alongside Player and Target, with single-line clipping and full secret-value safety in combat.
+
 ## 3.3.3
 
 - **Talents — Complete Wowhead WoW: Forever Warlock Build Library (22 Warlock Templates / 85 Total)** (`talent-builds.json`, `TalentData.lua`):

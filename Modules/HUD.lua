@@ -1187,7 +1187,7 @@ local REACTION_COLORS = {
 local UNIT_SPECS = {
   { unit = "player",       frame = "PlayerFrame",    w = 216, h = 52, hpH = 20, pwH = 12, compact = false, portraitSize = 44, portraitSide = "LEFT"  },
   { unit = "target",       frame = "TargetFrame",    w = 216, h = 52, hpH = 20, pwH = 12, compact = false, portraitSize = 44, portraitSide = "RIGHT" },
-  { unit = "pet",          frame = "PetFrame",       w = 156, h = 46, hpH = 15, pwH = 12, compact = true,  showPowerText = true, portraitSize = 38, portraitSide = "LEFT"  },
+  { unit = "pet",          frame = "PetFrame",       w = 156, h = 46, hpH = 15, pwH = 12, compact = true,  fullBarText = true, portraitSize = 38, portraitSide = "LEFT"  },
   { unit = "targettarget", frame = "TargetFrameToT", w = 132, h = 30, hpH = 13, pwH = 0,  compact = true,  portraitSize = 0,  portraitSide = nil     },
 }
 
@@ -1892,8 +1892,10 @@ local function ensureUnitOverlay(spec)
   safe(hpBg.SetAllPoints, hpBg, hp)
   safe(hpBg.SetColorTexture, hpBg, 0.04, 0.05, 0.07, 0.92)
   local hpFS = hp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  safe(hpFS.SetPoint, hpFS, "LEFT", hp, "LEFT", 4, 0)
   safe(hpFS.SetPoint, hpFS, "RIGHT", hp, "RIGHT", -4, 0)
   if hpFS.SetJustifyH then safe(hpFS.SetJustifyH, hpFS, "RIGHT") end
+  if hpFS.SetWordWrap then safe(hpFS.SetWordWrap, hpFS, false) end
   ov.hpBar = hp
   ov.hpText = hpFS
 
@@ -1948,7 +1950,7 @@ local function ensureUnitOverlay(spec)
         safe(pw.SetScript, pw, "OnSizeChanged", function() syncPlayerCostBarWidth(ov) end)
       end
     end
-    if not spec.compact or spec.showPowerText then
+    if not spec.compact or spec.fullBarText then
       local pwFS = pwTextParent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       safe(pwFS.SetPoint, pwFS, "LEFT", pw, "LEFT", 4, 0)
       safe(pwFS.SetPoint, pwFS, "RIGHT", pw, "RIGHT", -4, 0)
@@ -2076,7 +2078,7 @@ updateUnitOverlay = function(unit)
   safe(ov.hpBar.SetStatusBarColor, ov.hpBar, r, g, b)
   if hpMax ~= nil then safe(ov.hpBar.SetMinMaxValues, ov.hpBar, 0, hpMax) end
   if hp ~= nil then safe(ov.hpBar.SetValue, ov.hpBar, hp) end
-  setUnitBarText(ov.hpText, hp, hpMax, hpPct, ov.spec.compact, c.ufHealthMode, c.ufNumStyle)
+  setUnitBarText(ov.hpText, hp, hpMax, hpPct, ov.spec.compact and not ov.spec.fullBarText, c.ufHealthMode, c.ufNumStyle)
 
   -- Resource
   if ov.pwBar then
@@ -3169,7 +3171,7 @@ local function render(frame)
     end
     ui:Buttons(portBtns, 3)
 
-    ui:Text("Health numbers:", "small")
+    ui:Text("Health numbers — Player, Target, Pet:", "small")
     local hpBtns = {}
     for _, m in ipairs(UNIT_TEXT_MODES) do
       hpBtns[#hpBtns + 1] = {

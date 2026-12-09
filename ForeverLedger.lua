@@ -10,7 +10,7 @@ local PREFIX = "FLEDGER1:"
 -- /reload re-runs the files it already knows. So after an update that adds files or bumps the
 -- version, a /reload leaves the .toc version stale and new files unloaded. Keep VERSION equal to
 -- the .toc's "## Version" and EXPECTED equal to its file list (devtools/check51.js verifies both).
-ns.VERSION = "3.3.3"
+ns.VERSION = "3.3.4"
 -- Edition: "personal" (with the private extras and the website) or "public" (devtools/build-release.js
 -- sets it). Lines between --[[personal]] and --[[/personal]] are cut out of the public build.
 ns.EDITION = "public"
